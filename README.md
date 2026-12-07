@@ -37,12 +37,24 @@ Only products with a **price** that are **in stock** can be added to the cart; o
 
 Leave **Price** empty to show "Price on request". If **MRP** is higher than the price, the site shows the discount automatically.
 
-## Settings (environment variables)
+## Going live on Render
+
+The repo includes `render.yaml`, `build.sh` and `start.sh`. Render runs the site with gunicorn; the database and uploaded photos live on a persistent disk at `/var/data` (`DATA_DIR`), so they survive deploys. A paid plan (Starter) is required for the disk – the free plan wipes files on every restart.
+
+1. Render dashboard → **New → Blueprint** → pick this GitHub repo. Render reads `render.yaml`.
+2. When asked, enter `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD` (a strong one) and `DJANGO_SUPERUSER_EMAIL`. The admin login is created on first start.
+3. On the first start, the catalogue is seeded automatically (only if the database is empty).
+4. Check the site at `https://<service>.onrender.com`, then add your domain under **Settings → Custom Domains** and create the DNS records Render shows you at your domain registrar. Render issues the SSL certificate automatically.
+5. Once HTTPS works on the domain, optionally set `DJANGO_HSTS_SECONDS=31536000`.
+
+Environment variables used:
 
 | Variable | Purpose |
 | --- | --- |
-| `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS` | Required for production |
+| `DJANGO_DEBUG` | `0` in production |
+| `DJANGO_SECRET_KEY` | Required when `DJANGO_DEBUG=0` (Render generates it) |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated domains, e.g. `tejvikaenterprises.in,www.tejvikaenterprises.in` |
+| `DATA_DIR` | Folder for `db.sqlite3` and `media/` (`/var/data` on Render) |
+| `DJANGO_HSTS_SECONDS` | Optional; enable only after HTTPS is confirmed |
 
-## Going live
-
-Set `DJANGO_DEBUG=0`, a strong `DJANGO_SECRET_KEY`, your domain in `DJANGO_ALLOWED_HOSTS`, run `manage.py collectstatic`, and serve with gunicorn behind nginx (nginx also serves `/static/` and `/media/`). Back up `db.sqlite3` and the `media/` folder.
+**Backups:** download `/var/data` regularly (Render Shell / SSH), or enable Render disk snapshots.

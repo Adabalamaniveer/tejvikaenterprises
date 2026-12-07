@@ -119,7 +119,13 @@ PRODUCTS = [
 class Command(BaseCommand):
     help = "Load Tejvika's starting categories, benefits and products (skips anything that already exists)."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--if-empty", action="store_true", help="Do nothing if any product already exists (used on server start-up).")
+
     def handle(self, *args, **options):
+        if options["if_empty"] and Product.objects.exists():
+            self.stdout.write("Products already exist – skipping seed.")
+            return
         benefits = {
             key: Benefit.objects.get_or_create(name=name, defaults={"icon": icon})[0]
             for key, (name, icon) in BENEFITS.items()
