@@ -1,0 +1,157 @@
+from django.contrib import admin
+from django.shortcuts import redirect
+from django.utils.html import format_html
+
+from .models import Benefit, Category, Enquiry, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
+
+admin.site.site_header = "Tejvika Admin"
+admin.site.site_title = "Tejvika Admin"
+admin.site.index_title = "Manage products, orders and company details"
+
+
+def thumbnail(image, size=60):
+    if image:
+        return format_html('<img src="{}" style="height:{}px;width:{}px;object-fit:cover;border-radius:6px">', image.url, size, size)
+    return "—"
+
+
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ["name", "product_count", "display_order", "is_active"]
+    list_editable = ["display_order", "is_active"]
+    prepopulated_fields = {"slug": ["name"]}
+
+    @admin.display(description="Products")
+    def product_count(self, obj):
+        return obj.products.count()
+
+
+@admin.register(Benefit)
+class BenefitAdmin(admin.ModelAdmin):
+    list_display = ["name", "icon"]
+    search_fields = ["name"]
+
+
+class ProductImageInline(admin.TabularInline):
+    model = ProductImage
+    extra = 1
+    fields = ["preview", "image", "caption", "display_order"]
+    readonly_fields = ["preview"]
+
+    @admin.display(description="Preview")
+    def preview(self, obj):
+        return thumbnail(obj.image)
+
+
+class NutritionFactInline(admin.TabularInline):
+    model = NutritionFact
+    extra = 1
+    fields = ["nutrient", "value", "is_sub_item", "display_order"]
+
+
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):
+    list_display = ["preview", "name", "tagline", "category", "net_weight", "price", "mrp", "in_stock", "is_featured", "is_active", "updated_at"]
+    list_display_links = ["preview", "name"]
+    list_editable = ["price", "mrp", "in_stock", "is_featured", "is_active"]
+    list_filter = ["category", "is_active", "in_stock", "is_featured"]
+    search_fields = ["name", "tagline", "short_description", "description"]
+    prepopulated_fields = {"slug": ["name", "tagline"]}
+    filter_horizontal = ["benefits"]
+    readonly_fields = ["large_preview", "created_at", "updated_at"]
+    inlines = [ProductImageInline, NutritionFactInline]
+    actions = ["mark_in_stock", "mark_out_of_stock", "hide_from_site", "show_on_site"]
+    save_on_top = True
+    fieldsets = [
+        (None, {"fields": ["category", "name", "tagline", "slug", "short_description", "description"]}),
+        ("Photo", {"fields": ["large_preview", "image"]}),
+        ("Pricing & pack", {"fields": ["net_weight", "price", "mrp"]}),
+        ("Highlights & details", {"fields": ["benefits", "ingredients", "allergen_info", "storage_instructions", "nutrition_basis"]}),
+        ("Visibility", {"fields": ["is_active", "in_stock", "is_featured", "display_order"]}),
+        ("History", {"fields": ["created_at", "updated_at"], "classes": ["collapse"]}),
+    ]
+
+    @admin.display(description="")
+    def preview(self, obj):
+        return thumbnail(obj.image)
+
+    @admin.display(description="Current photo")
+    def large_preview(self, obj):
+        return thumbnail(obj.image, size=180)
+
+    @admin.action(description="Mark selected as in stock")
+    def mark_in_stock(self, request, queryset):
+        queryset.update(in_stock=True)
+
+    @admin.action(description="Mark selected as out of stock")
+    def mark_out_of_stock(self, request, queryset):
+        queryset.update(in_stock=False)
+
+    @admin.action(description="Hide selected from website")
+    def hide_from_site(self, request, queryset):
+        queryset.update(is_active=False)
+
+    @admin.action(description="Show selected on website")
+    def show_on_site(self, request, queryset):
+        queryset.update(is_active=True)
+
+
+@admin.register(Enquiry)
+class EnquiryAdmin(admin.ModelAdmin):
+    list_display = ["name", "phone", "email", "product", "created_at", "is_handled"]
+    list_editable = ["is_handled"]
+    list_filter = ["is_handled", "created_at"]
+    search_fields = ["name", "phone", "email", "message"]
+    readonly_fields = ["name", "phone", "email", "product", "message", "created_at"]
+
+
+@admin.register(SiteSettings)
+class SiteSettingsAdmin(admin.ModelAdmin):
+    fieldsets = [
+        ("Branding", {"fields": ["company_name", "logo_preview", "logo", "tagline"]}),
+        ("Contact details", {"fields": ["phone", "email", "whatsapp", "address"]}),
+        ("Home page", {"fields": ["hero_title", "hero_text"]}),
+        ("Delivery", {"fields": ["delivery_charge", "free_delivery_above"]}),
+    ]
+    readonly_fields = ["logo_preview"]
+
+    @admin.display(description="Current logo")
+    def logo_preview(self, obj):
+        return format_html('<img src="{}" style="height:60px">', obj.logo.url) if obj.logo else "Default Tejvika logo"
+
+    def has_add_permission(self, request):
+        return not SiteSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        # Skip the one-row list and open the settings form directly.
+        return redirect("admin:catalog_sitesettings_change", SiteSettings.load().pk)
+
+
+class OrderItemInline(admin.TabularInline):
+    model = OrderItem
+    extra = 0
+    fields = ["product_name", "net_weight", "price", "quantity", "line_total"]
+    readonly_fields = fields
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = ["number", "name", "phone", "city", "total", "status", "created_at"]
+    list_editable = ["status"]
+    list_filter = ["status", "created_at"]
+    search_fields = ["id", "name", "phone", "email", "city", "pincode"]
+    readonly_fields = ["number", "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
+    fields = ["number", "status", "name", "phone", "email", "address", "city", "pincode", "notes",
+              "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
+    inlines = [OrderItemInline]
+
+    @admin.display(description="Order no.", ordering="id")
+    def number(self, obj):
+        return obj.number

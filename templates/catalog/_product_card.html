@@ -1,0 +1,40 @@
+{% load humanize %}
+<div class="card">
+  {% include "catalog/_favourite_button.html" with extra_class="on-card" %}
+  <a href="{{ product.get_absolute_url }}" class="card-link">
+    <div class="card-img">
+      {% if product.image %}
+        <img src="{{ product.image.url }}" alt="{{ product }}" loading="lazy">
+      {% else %}
+        <div class="img-placeholder"><span>{{ product.name }}</span></div>
+      {% endif %}
+      {% if not product.in_stock %}<span class="badge badge-muted">Out of stock</span>
+      {% elif product.discount_percent %}<span class="badge">{{ product.discount_percent }}% off</span>{% endif %}
+    </div>
+    <div class="card-body">
+      <span class="card-cat">{{ product.category.name }}</span>
+      <h3>{{ product.name }}</h3>
+      {% if product.tagline %}<p class="card-tagline">{{ product.tagline }}</p>{% endif %}
+    </div>
+  </a>
+  <div class="card-foot">
+    <div class="card-price">
+      {% if product.price %}
+        <span class="price">₹{{ product.price|floatformat:"-2"|intcomma }}</span>
+        {% if product.discount_percent %}<span class="mrp">₹{{ product.mrp|floatformat:"-2"|intcomma }}</span>{% endif %}
+      {% else %}
+        <span class="price-request">Price on request</span>
+      {% endif %}
+      {% if product.net_weight %}<span class="weight">{{ product.net_weight }}</span>{% endif %}
+    </div>
+    {% if product.price and product.in_stock %}
+      <form method="post" action="{% url 'catalog:cart_add' product.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-small btn-block" type="submit">Add to cart</button>
+      </form>
+    {% else %}
+      <a class="btn btn-small btn-outline btn-block" href="{{ product.get_absolute_url }}#enquire">Enquire</a>
+    {% endif %}
+  </div>
+</div>

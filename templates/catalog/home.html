@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-text">
+      <p class="eyebrow">{{ site.tagline }}</p>
+      <h1>{{ site.hero_title }}</h1>
+      <p class="lead">{{ site.hero_text|linebreaksbr }}</p>
+      <div class="hero-actions">
+        <a href="{% url 'catalog:product_list' %}" class="btn">Explore products</a>
+        <a href="{% url 'catalog:contact' %}" class="btn btn-outline">Bulk &amp; retail enquiries</a>
+      </div>
+      <ul class="hero-points">
+        <li>✔ High protein</li><li>✔ High fibre</li><li>✔ Low calories</li>
+      </ul>
+    </div>
+    {% with hero=featured.0 %}{% if hero and hero.image %}
+      <a class="hero-img" href="{{ hero.get_absolute_url }}"><img src="{{ hero.image.url }}" alt="{{ hero }}"></a>
+    {% endif %}{% endwith %}
+  </div>
+</section>
+
+<section class="section focus">
+  <div class="container">
+    <h2 class="section-title center">What we focus on</h2>
+    <p class="lead center narrow-text">Healthy food that makes people healthier – every Tejvika product is built around five promises.</p>
+    <div class="focus-grid">
+      <div class="focus-item"><span>💪</span><h3>High Protein</h3><p>Protein-rich foods that keep you strong and full for longer.</p></div>
+      <div class="focus-item"><span>🌾</span><h3>High Fibre</h3><p>Natural fibre for better digestion and steady energy.</p></div>
+      <div class="focus-item"><span>🍃</span><h3>Low Calories</h3><p>Guilt-free snacking without compromising on taste.</p></div>
+      <div class="focus-item"><span>🧼</span><h3>Hygienically Made</h3><p>Prepared and packed in clean, hygienic conditions.</p></div>
+      <div class="focus-item"><span>⭐</span><h3>Premium Quality</h3><p>Hand-picked, top-grade ingredients – nothing artificial.</p></div>
+    </div>
+  </div>
+</section>
+
+{% if categories %}
+<section class="section">
+  <div class="container">
+    <h2 class="section-title">Shop by category</h2>
+    <div class="cat-grid">
+      {% for c in categories %}
+        <a href="{{ c.get_absolute_url }}" class="cat-tile">
+          {% if c.image %}<img src="{{ c.image.url }}" alt="">{% endif %}
+          <span>{{ c.name }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="section section-tint">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">Our favourites</h2>
+      <a href="{% url 'catalog:product_list' %}" class="link">View all →</a>
+    </div>
+    <div class="grid">
+      {% for product in featured %}{% include "catalog/_product_card.html" %}
+      {% empty %}<p class="muted">Products will appear here once they're added in the admin.</p>{% endfor %}
+    </div>
+  </div>
+</section>
+
+{% endblock %}

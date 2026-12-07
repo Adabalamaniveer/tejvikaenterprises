@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Contact – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div class="container"><h1>Contact us</h1><p class="lead">Orders, bulk supply, distribution or just a question – we'd love to hear from you.</p></div>
+</section>
+<section class="section">
+  <div class="container contact-grid">
+    <form method="post" class="form">
+      {% csrf_token %}
+      {{ form.as_div }}
+      <button class="btn" type="submit">Send enquiry</button>
+    </form>
+    <aside class="contact-card">
+      <h3>{{ site.company_name }}</h3>
+      {% if site.phone %}<p>📞 <a href="tel:{{ site.phone|cut:' ' }}">{{ site.phone }}</a></p>{% endif %}
+      {% if site.email %}<p>✉️ <a href="mailto:{{ site.email }}">{{ site.email }}</a></p>{% endif %}
+      {% if site.address %}<p>📍 {{ site.address|linebreaksbr }}</p>{% endif %}
+      {% if site.whatsapp %}<p><a class="btn" href="https://wa.me/{{ site.whatsapp }}" target="_blank" rel="noopener">Chat on WhatsApp</a></p>{% endif %}
+    </aside>
+  </div>
+</section>
+{% endblock %}

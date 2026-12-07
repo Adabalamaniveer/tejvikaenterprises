@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Your favourites – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head"><div class="container"><h1>Your favourites</h1></div></section>
+<section class="section">
+  <div class="container">
+    {% if products %}
+      <div class="grid">{% for product in products %}{% include "catalog/_product_card.html" %}{% endfor %}</div>
+    {% else %}
+      <div class="empty">
+        <p class="lead">You haven't saved any favourites yet. Tap the ♡ on any product to save it here.</p>
+        <a href="{% url 'catalog:product_list' %}" class="btn">Browse products</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

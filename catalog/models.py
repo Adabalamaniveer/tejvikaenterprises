@@ -1,0 +1,225 @@
+from django.db import models
+from django.urls import reverse
+from django.utils.text import slugify
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=120, unique=True, blank=True)
+    description = models.TextField(blank=True)
+    image = models.ImageField(upload_to="categories/", blank=True)
+    display_order = models.PositiveIntegerField(default=0, help_text="Lower numbers show first.")
+    is_active = models.BooleanField(default=True, help_text="Untick to hide this category from the website.")
+
+    class Meta:
+        ordering = ["display_order", "name"]
+        verbose_name_plural = "categories"
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("catalog:product_list") + f"?category={self.slug}"
+
+
+class Benefit(models.Model):
+    """Badges such as "High Protein" or "No Preservatives", shared across products."""
+
+    name = models.CharField(max_length=60, unique=True)
+    icon = models.CharField(max_length=8, blank=True, help_text="An emoji, e.g. 💪 or 🌿.")
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.icon} {self.name}".strip()
+
+
+class Product(models.Model):
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    name = models.CharField(max_length=150)
+    slug = models.SlugField(max_length=170, unique=True, blank=True)
+    tagline = models.CharField(max_length=150, blank=True, help_text='Flavour or short line, e.g. "Cream & Onion Flavor".')
+    short_description = models.CharField(max_length=255, blank=True, help_text="Shown on product cards.")
+    description = models.TextField(blank=True)
+    image = models.ImageField(upload_to="products/", blank=True, help_text="Main product photo.")
+
+    net_weight = models.CharField(max_length=30, blank=True, help_text='e.g. "80g" or "1kg".')
+    price = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text="Selling price in ₹. Leave empty to show “Price on request”.")
+    mrp = models.DecimalField("MRP", max_digits=8, decimal_places=2, null=True, blank=True, help_text="Optional. Shown struck through when higher than the price.")
+
+    benefits = models.ManyToManyField(Benefit, blank=True, related_name="products")
+    ingredients = models.TextField(blank=True)
+    allergen_info = models.CharField(max_length=255, blank=True)
+    storage_instructions = models.TextField(blank=True)
+    nutrition_basis = models.CharField(max_length=60, default="per 100g", blank=True)
+
+    is_active = models.BooleanField("show on website", default=True)
+    in_stock = models.BooleanField(default=True)
+    is_featured = models.BooleanField("featured on home page", default=False)
+    display_order = models.PositiveIntegerField(default=0, help_text="Lower numbers show first.")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self):
+        return f"{self.name} – {self.tagline}" if self.tagline else self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base = slugify(f"{self.name} {self.tagline}") or "product"
+            slug, n = base, 2
+            while Product.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug, n = f"{base}-{n}", n + 1
+            self.slug = slug
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("catalog:product_detail", args=[self.slug])
+
+    @property
+    def discount_percent(self):
+        if self.price and self.mrp and self.mrp > self.price:
+            return round((self.mrp - self.price) / self.mrp * 100)
+        return 0
+
+
+class ProductImage(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="gallery")
+    image = models.ImageField(upload_to="products/gallery/")
+    caption = models.CharField(max_length=120, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "id"]
+
+    def __str__(self):
+        return self.caption or f"Image for {self.product}"
+
+
+class NutritionFact(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="nutrition")
+    nutrient = models.CharField(max_length=60, help_text='e.g. "Protein"')
+    value = models.CharField(max_length=30, help_text='e.g. "6.5 g"')
+    is_sub_item = models.BooleanField("indent (sub-item)", default=False, help_text='Tick for lines like "Added Sugars" under Carbohydrates.')
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "id"]
+
+    def __str__(self):
+        return f"{self.nutrient}: {self.value}"
+
+
+class Enquiry(models.Model):
+    name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True)
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="enquiries")
+    message = models.TextField()
+    is_handled = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name_plural = "enquiries"
+
+    def __str__(self):
+        return f"{self.name} ({self.phone})"
+
+
+class SiteSettings(models.Model):
+    """Company details shown across the website. There is only ever one row, edited in the admin."""
+
+    company_name = models.CharField(max_length=100, default="Tejvika Enterprises")
+    logo = models.ImageField(upload_to="branding/", blank=True, help_text="Leave empty to use the default Tejvika logo.")
+    tagline = models.CharField(max_length=100, default="Health in Every Bite")
+    phone = models.CharField(max_length=30, blank=True)
+    email = models.EmailField(blank=True)
+    whatsapp = models.CharField(max_length=20, blank=True, help_text="Digits with country code, e.g. 919876543210. Turns on WhatsApp buttons.")
+    address = models.TextField(blank=True)
+    hero_title = models.CharField("home page heading", max_length=120, default="Healthy food for a healthier you")
+    hero_text = models.TextField(
+        "home page intro",
+        default="At Tejvika we are focused on making healthy food that helps people live healthier lives. "
+                "Every product is high in protein and fibre, low in calories, hygienically prepared and made with premium-quality ingredients.",
+    )
+    delivery_charge = models.DecimalField(max_digits=7, decimal_places=2, default=0, help_text="Added to every order (₹).")
+    free_delivery_above = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text="Orders at or above this amount get free delivery. Leave empty to always charge.")
+
+    class Meta:
+        verbose_name = verbose_name_plural = "site settings"
+
+    def __str__(self):
+        return "Site settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+    def delivery_for(self, subtotal):
+        if self.free_delivery_above is not None and subtotal >= self.free_delivery_above:
+            return 0
+        return self.delivery_charge
+
+
+class Order(models.Model):
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        CONFIRMED = "confirmed", "Confirmed"
+        SHIPPED = "shipped", "Shipped"
+        DELIVERED = "delivered", "Delivered"
+        CANCELLED = "cancelled", "Cancelled"
+
+    name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True)
+    address = models.TextField()
+    city = models.CharField(max_length=60)
+    pincode = models.CharField(max_length=10)
+    notes = models.TextField(blank=True)
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2)
+    delivery_charge = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=10, decimal_places=2)
+    payment_method = models.CharField(max_length=30, default="Cash on delivery")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.NEW)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Order {self.number}"
+
+    @property
+    def number(self):
+        return f"TJ{self.pk:05d}"
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
+    # Copied at order time so later product edits don't change past orders.
+    product_name = models.CharField(max_length=200)
+    net_weight = models.CharField(max_length=30, blank=True)
+    price = models.DecimalField(max_digits=8, decimal_places=2)
+    quantity = models.PositiveIntegerField()
+
+    def __str__(self):
+        return f"{self.quantity} × {self.product_name}"
+
+    @property
+    def line_total(self):
+        return self.price * self.quantity

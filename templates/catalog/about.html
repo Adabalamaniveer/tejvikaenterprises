@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}About us – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div class="container"><h1>About Tejvika</h1><p class="lead">Goodness in every grain.</p></div>
+</section>
+<section class="section">
+  <div class="container narrow prose">
+    <p>Tejvika Enterprises makes healthy gourmet foods for everyday Indian kitchens. We believe eating well shouldn't mean giving up on taste – so we start with honest, traditional ingredients and prepare them with care.</p>
+    <p>Our range includes premium raw and roasted makhana, low glycemic index poha and rice, high protein atta with psyllium husk, ragi laddus and ragi coconut cookies, energy bars and pure multi-floral honey.</p>
+    <h3>What we stand for</h3>
+    <ul>
+      <li>No maida and no added preservatives</li>
+      <li>No artificial chemicals – vegan-friendly wherever possible</li>
+      <li>Snacks that are safe and tasty for kids</li>
+      <li>Foods that support balanced blood sugar and better digestion</li>
+    </ul>
+    <p><a href="{% url 'catalog:product_list' %}" class="btn">See our products</a></p>
+  </div>
+</section>
+{% endblock %}

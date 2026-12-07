@@ -1,0 +1,80 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Tejvika – {{ site.tagline }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Tejvika Enterprises – makhana, low GI poha & rice, high protein atta, ragi treats and energy bars. High protein, high fibre, low calorie healthy food.{% endblock %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="{% url 'catalog:home' %}" class="logo" aria-label="{{ site.company_name }} home">
+        <img src="{% if site.logo %}{{ site.logo.url }}{% else %}{% static 'img/logo.png' %}{% endif %}" alt="{{ site.company_name }}">
+        {% if site.tagline %}<span class="logo-tag">{{ site.tagline }}</span>{% endif %}
+      </a>
+      <div class="header-icons">
+        <a href="{% url 'catalog:favourites' %}" class="icon-link" aria-label="Favourites, {{ favourites_count }} item{{ favourites_count|pluralize }}">
+          <span class="icon-wrap">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+            {% if favourites_count %}<span class="icon-count">{{ favourites_count }}</span>{% endif %}
+          </span>
+          <span class="icon-label">Favourites</span>
+        </a>
+        <a href="{% url 'catalog:cart' %}" class="icon-link" aria-label="Cart, {{ cart_count }} item{{ cart_count|pluralize }}">
+          <span class="icon-wrap">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+            {% if cart_count %}<span class="icon-count">{{ cart_count }}</span>{% endif %}
+          </span>
+          <span class="icon-label">Cart</span>
+        </a>
+      </div>
+      <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle menu">
+      <label for="nav-toggle" class="nav-burger" aria-hidden="true"><span></span></label>
+      <nav class="main-nav">
+        <a href="{% url 'catalog:home' %}">Home</a>
+        <a href="{% url 'catalog:product_list' %}">Products</a>
+        <a href="{% url 'catalog:about' %}">About</a>
+        <a href="{% url 'catalog:contact' %}" class="btn btn-small">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="container">
+      {% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}
+    </div>
+  {% endif %}
+
+  <main>{% block content %}{% endblock %}</main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div class="footer-logo"><img src="{% if site.logo %}{{ site.logo.url }}{% else %}{% static 'img/logo.png' %}{% endif %}" alt="{{ site.company_name }}"><span>{{ site.tagline }}</span></div>
+        <p class="muted-light">High protein, high fibre, low calorie foods – hygienically made with premium-quality ingredients.</p>
+      </div>
+      <div>
+        <h4>Shop</h4>
+        <ul>
+          {% for c in nav_categories %}<li><a href="{{ c.get_absolute_url }}">{{ c.name }}</a></li>{% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h4>Get in touch</h4>
+        <ul>
+          {% if site.phone %}<li>📞 <a href="tel:{{ site.phone|cut:' ' }}">{{ site.phone }}</a></li>{% endif %}
+          {% if site.email %}<li>✉️ <a href="mailto:{{ site.email }}">{{ site.email }}</a></li>{% endif %}
+          {% if site.whatsapp %}<li>💬 <a href="https://wa.me/{{ site.whatsapp }}" target="_blank" rel="noopener">WhatsApp us</a></li>{% endif %}
+          {% if site.address %}<li class="muted-light">📍 {{ site.address|linebreaksbr }}</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+    <div class="container footer-bottom">© {% now "Y" %} {{ site.company_name }}. All rights reserved.</div>
+  </footer>
+</body>
+</html>

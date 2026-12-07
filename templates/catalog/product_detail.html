@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}{{ product }} – Tejvika{% endblock %}
+{% block meta_description %}{{ product.short_description|default:product.name }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container">
+    <nav class="crumbs"><a href="{% url 'catalog:product_list' %}">Products</a> / <a href="{{ product.category.get_absolute_url }}">{{ product.category.name }}</a> / {{ product.name }}</nav>
+
+    <div class="detail">
+      <div class="detail-media">
+        <div class="detail-main">
+          {% if product.image %}<img id="main-img" src="{{ product.image.url }}" alt="{{ product }}">
+          {% else %}<div class="img-placeholder big"><span>{{ product.name }}</span></div>{% endif %}
+        </div>
+        {% if product.gallery.all %}
+          <div class="thumbs">
+            {% if product.image %}<img src="{{ product.image.url }}" alt="" onclick="document.getElementById('main-img').src=this.src">{% endif %}
+            {% for g in product.gallery.all %}<img src="{{ g.image.url }}" alt="{{ g.caption }}" title="{{ g.caption }}" onclick="document.getElementById('main-img').src=this.src">{% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="detail-info">
+        <span class="card-cat">{{ product.category.name }}</span>
+        <h1>{{ product.name }}</h1>
+        {% if product.tagline %}<p class="detail-tagline">{{ product.tagline }}</p>{% endif %}
+
+        <div class="detail-price">
+          {% if product.price %}
+            <span class="price">₹{{ product.price|floatformat:"-2"|intcomma }}</span>
+            {% if product.discount_percent %}<span class="mrp">MRP ₹{{ product.mrp|floatformat:"-2"|intcomma }}</span><span class="badge static">{{ product.discount_percent }}% off</span>{% endif %}
+          {% else %}<span class="price-request">Price on request</span>{% endif %}
+          {% if product.net_weight %}<span class="weight">Net Wt. {{ product.net_weight }}</span>{% endif %}
+        </div>
+        <p class="stock {% if product.in_stock %}in{% else %}out{% endif %}">{% if product.in_stock %}● In stock{% else %}● Currently out of stock{% endif %}</p>
+
+        {% if product.short_description %}<p class="lead">{{ product.short_description }}</p>{% endif %}
+
+        {% if product.benefits.all %}
+          <ul class="benefits">{% for b in product.benefits.all %}<li><span>{{ b.icon }}</span>{{ b.name }}</li>{% endfor %}</ul>
+        {% endif %}
+
+        {% if product.price and product.in_stock %}
+          <form method="post" action="{% url 'catalog:cart_add' product.pk %}" class="add-to-cart">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <label class="qty"><span>Qty</span><input type="number" name="quantity" value="1" min="1" max="50"></label>
+            <button class="btn" type="submit">Add to cart</button>
+          </form>
+        {% endif %}
+        <div class="hero-actions">
+          {% include "catalog/_favourite_button.html" with label=True %}
+          {% if site.whatsapp %}
+            <a class="btn btn-outline" target="_blank" rel="noopener" href="https://wa.me/{{ site.whatsapp }}?text={{ 'Hi Tejvika, I would like to order: '|urlencode }}{{ product|urlencode }}{% if product.net_weight %}%20({{ product.net_weight|urlencode }}){% endif %}">Order on WhatsApp</a>
+          {% endif %}
+          <a class="btn btn-outline" href="#enquire">Send an enquiry</a>
+        </div>
+
+        {% if product.description %}<div class="prose">{{ product.description|linebreaks }}</div>{% endif %}
+
+        {% if product.ingredients or product.nutrition.all or product.storage_instructions or product.allergen_info %}
+        <div class="specs">
+          {% if product.ingredients %}<details open><summary>Ingredients</summary><p>{{ product.ingredients|linebreaksbr }}</p>
+            {% if product.allergen_info %}<p><strong>Allergen advice:</strong> {{ product.allergen_info }}</p>{% endif %}</details>{% endif %}
+          {% if product.nutrition.all %}
+            <details open><summary>Nutritional information <small>({{ product.nutrition_basis }})</small></summary>
+              <table class="nutrition">
+                {% for n in product.nutrition.all %}<tr{% if n.is_sub_item %} class="sub"{% endif %}><td>{{ n.nutrient }}</td><td>{{ n.value }}</td></tr>{% endfor %}
+              </table>
+            </details>
+          {% endif %}
+          {% if product.storage_instructions %}<details><summary>Storage</summary><p>{{ product.storage_instructions|linebreaksbr }}</p></details>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-tint" id="enquire">
+  <div class="container narrow">
+    <h2 class="section-title">Enquire about this product</h2>
+    <form method="post" action="{% url 'catalog:contact' %}" class="form">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.path }}#enquire">
+      {{ form.as_div }}
+      <button class="btn" type="submit">Send enquiry</button>
+    </form>
+  </div>
+</section>
+
+{% if related %}
+<section class="section">
+  <div class="container">
+    <h2 class="section-title">You may also like</h2>
+    <div class="grid">{% for product in related %}{% include "catalog/_product_card.html" %}{% endfor %}</div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

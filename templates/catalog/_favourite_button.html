@@ -1,0 +1,8 @@
+<form method="post" action="{% url 'catalog:favourite_toggle' product.pk %}" class="fav-form{% if extra_class %} {{ extra_class }}{% endif %}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button type="submit" class="fav-btn{% if product.pk in favourite_ids %} is-fav{% endif %}" aria-pressed="{% if product.pk in favourite_ids %}true{% else %}false{% endif %}"
+          aria-label="{% if product.pk in favourite_ids %}Remove {{ product }} from favourites{% else %}Add {{ product }} to favourites{% endif %}">
+    {% if product.pk in favourite_ids %}<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>{% else %}<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>{% endif %}{% if label %}<span>{% if product.pk in favourite_ids %}Saved to favourites{% else %}Add to favourites{% endif %}</span>{% endif %}
+  </button>
+</form>

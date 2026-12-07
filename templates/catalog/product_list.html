@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{% if current %}{{ current.name }}{% else %}All products{% endif %} – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div class="container">
+    <h1>{% if current %}{{ current.name }}{% else %}Our products{% endif %}</h1>
+    {% if current.description %}<p class="lead">{{ current.description }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="toolbar">
+      <div class="chips">
+        <a href="{% url 'catalog:product_list' %}" class="chip{% if not current %} active{% endif %}">All</a>
+        {% for c in categories %}
+          <a href="{{ c.get_absolute_url }}" class="chip{% if current == c %} active{% endif %}">{{ c.name }}</a>
+        {% endfor %}
+      </div>
+      <form method="get" class="search">
+        {% if current %}<input type="hidden" name="category" value="{{ current.slug }}">{% endif %}
+        <input type="search" name="q" value="{{ query }}" placeholder="Search products…" aria-label="Search products">
+      </form>
+    </div>
+
+    <div class="grid">
+      {% for product in products %}{% include "catalog/_product_card.html" %}
+      {% empty %}<p class="muted">No products found{% if query %} for “{{ query }}”{% endif %}.</p>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

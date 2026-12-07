@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Checkout – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head"><div class="container"><h1>Checkout</h1></div></section>
+<section class="section">
+  <div class="container cart-layout">
+    <form method="post" class="form">
+      {% csrf_token %}
+      <h3>Delivery details</h3>
+      {{ form.as_div }}
+      <p class="muted small">Payment: cash on delivery. We'll call you to confirm your order.</p>
+      <button class="btn" type="submit">Place order</button>
+    </form>
+    {% include "catalog/_order_summary.html" %}
+  </div>
+</section>
+{% endblock %}

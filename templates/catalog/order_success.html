@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Order placed – Tejvika{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container narrow center">
+    <div class="success-icon">✓</div>
+    <h1>Thank you, {{ order.name }}!</h1>
+    <p class="lead">Your order <strong>{{ order.number }}</strong> has been placed. We'll call you on {{ order.phone }} to confirm delivery.</p>
+    <div class="summary left">
+      <ul class="summary-items">
+        {% for item in order.items.all %}<li><span>{{ item.quantity }} × {{ item.product_name }}</span><span>₹{{ item.line_total|floatformat:"-2"|intcomma }}</span></li>{% endfor %}
+      </ul>
+      <div class="summary-row"><span>Delivery</span><span>{% if order.delivery_charge %}₹{{ order.delivery_charge|floatformat:"-2"|intcomma }}{% else %}Free{% endif %}</span></div>
+      <div class="summary-row summary-total"><span>Total ({{ order.payment_method|lower }})</span><span>₹{{ order.total|floatformat:"-2"|intcomma }}</span></div>
+    </div>
+    <p><a href="{% url 'catalog:product_list' %}" class="btn">Continue shopping</a></p>
+  </div>
+</section>
+{% endblock %}

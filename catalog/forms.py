@@ -1,0 +1,36 @@
+from django import forms
+
+from .models import Enquiry, Order, Product
+
+
+class EnquiryForm(forms.ModelForm):
+    class Meta:
+        model = Enquiry
+        fields = ["name", "phone", "email", "product", "message"]
+        widgets = {"message": forms.Textarea(attrs={"rows": 4})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["product"].queryset = Product.objects.filter(is_active=True)
+        self.fields["product"].required = False
+        self.fields["product"].empty_label = "General enquiry"
+
+
+class CheckoutForm(forms.ModelForm):
+    class Meta:
+        model = Order
+        fields = ["name", "phone", "email", "address", "city", "pincode", "notes"]
+        labels = {"name": "Full name", "notes": "Order notes (optional)"}
+        widgets = {"address": forms.Textarea(attrs={"rows": 3}), "notes": forms.Textarea(attrs={"rows": 2})}
+
+    def clean_phone(self):
+        digits = "".join(c for c in self.cleaned_data["phone"] if c.isdigit())
+        if len(digits) < 10:
+            raise forms.ValidationError("Please enter a valid 10-digit mobile number.")
+        return self.cleaned_data["phone"]
+
+    def clean_pincode(self):
+        pincode = self.cleaned_data["pincode"].strip()
+        if not (pincode.isdigit() and len(pincode) == 6):
+            raise forms.ValidationError("Please enter a 6-digit pincode.")
+        return pincode
