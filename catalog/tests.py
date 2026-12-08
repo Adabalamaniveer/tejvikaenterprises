@@ -151,3 +151,87 @@ class CloudinaryStorageTests(TestCase):
         self.assertTrue(url.startswith("https://res.cloudinary.com/demo/image/upload/"), url)
         self.assertIn("f_auto", url)
         self.assertTrue(url.endswith("tejvika/products/poha_ab12cd34.jpg"), url)
+
+
+class HealthCheckTests(TestCase):
+    def test_healthz_is_ok_without_database_queries(self):
+        with self.assertNumQueries(0):
+            response = self.client.get("/healthz/")
+        self.assertEqual((response.status_code, response.content), (200, b"ok"))
+
+
+class OrderAlertTests(TestCase):
+    def setUp(self):
+        from unittest import mock
+
+        from . import notifications
+
+        # Send alerts straight away instead of in a background thread, so the test can check them.
+        patcher = mock.patch.object(notifications, "run_in_background", notifications._send_all)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        cat = Category.objects.create(name="Makhana")
+        self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
+        SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919876543210", fssai_number="23626112000310")
+
+    def place_order(self, **extra):
+        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
+        data = {"name": "Asha", "phone": "98765 43210", "address": "1 MG Road", "city": "Hyderabad", "pincode": "500001", **extra}
+        return self.client.post(reverse("catalog:checkout"), data, follow=True)
+
+    def test_shop_and_customer_are_emailed(self):
+        from django.core import mail
+
+        response = self.place_order(email="asha@example.com")
+        order = Order.objects.get()
+        shop, customer = mail.outbox
+        self.assertEqual(shop.to, ["hello@tejvika.com"])
+        self.assertIn(order.number, shop.subject)
+        self.assertIn("2 × Roasted Makhana – Peri Peri Flavor (80g) = ₹198", shop.body)
+        self.assertIn("98765 43210", shop.body)
+        self.assertEqual(customer.to, ["asha@example.com"])
+        self.assertIn("Thank you for your order", customer.body)
+        self.assertContains(response, "https://wa.me/919876543210?text=")
+
+    def test_alert_email_setting_overrides_company_email_and_no_customer_email_without_address(self):
+        from django.core import mail
+
+        SiteSettings.objects.filter(pk=1).update(order_alert_email="orders@tejvika.com")
+        self.place_order()
+        self.assertEqual([m.to for m in mail.outbox], [["orders@tejvika.com"]])
+
+    def test_whatsapp_alert_sent_when_configured_and_failures_do_not_break_checkout(self):
+        import os
+        from unittest import mock
+
+        env = {"CALLMEBOT_PHONE": "+919876543210", "CALLMEBOT_API_KEY": "123"}
+        with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen", side_effect=OSError("down")) as urlopen, \
+                self.assertLogs("catalog.notifications", "ERROR"):
+            response = self.place_order()
+        self.assertIn("api.callmebot.com", urlopen.call_args.args[0])
+        self.assertIn("New+order+TJ", urlopen.call_args.args[0])
+        self.assertContains(response, "Thank you, Asha")
+
+    def test_fssai_number_in_footer_and_admin_whatsapp_link(self):
+        self.place_order()
+        self.assertContains(self.client.get(reverse("catalog:home")), "FSSAI Reg. No. 23626112000310")
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        self.assertContains(self.client.get(reverse("admin:catalog_order_changelist")), "https://wa.me/919876543210?text=Hi%20Asha")
+
+
+class BrevoBackendTests(TestCase):
+    def test_sends_through_api(self):
+        import json
+        from unittest import mock
+
+        from django.core.mail import EmailMessage
+        from django.test import override_settings
+
+        with override_settings(EMAIL_BACKEND="catalog.mail.BrevoEmailBackend", BREVO_API_KEY="key"), \
+                mock.patch("urllib.request.urlopen") as urlopen:
+            EmailMessage("Hi", "Body", "Tejvika <orders@tejvika.com>", ["a@example.com"], reply_to=["b@example.com"]).send()
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.headers["Api-key"], "key")
+        self.assertEqual(json.loads(request.data), {
+            "sender": {"email": "orders@tejvika.com", "name": "Tejvika"}, "to": [{"email": "a@example.com"}],
+            "subject": "Hi", "textContent": "Body", "replyTo": {"email": "b@example.com"}})

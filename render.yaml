@@ -28,3 +28,11 @@ services:
         sync: false
       - key: DJANGO_SUPERUSER_EMAIL
         sync: false
+      - key: BREVO_API_KEY         # order emails: Brevo → SMTP & API → API Keys
+        sync: false
+      - key: DJANGO_FROM_EMAIL     # a sender verified in Brevo, e.g. "Tejvika Enterprises <you@gmail.com>"
+        sync: false
+      - key: CALLMEBOT_PHONE       # WhatsApp order alerts to the owner, e.g. +919876543210
+        sync: false
+      - key: CALLMEBOT_API_KEY
+        sync: false

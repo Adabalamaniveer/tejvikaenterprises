@@ -1,9 +1,13 @@
 from django.conf import settings
 from django.contrib import admin
+from django.http import HttpResponse
 from django.urls import include, path, re_path
 from django.views.static import serve
 
 urlpatterns = [
+    # Lightweight ping target for uptime monitors; deliberately doesn't touch the database,
+    # so keeping the web service awake doesn't keep the (separately billed) database awake.
+    path("healthz/", lambda request: HttpResponse("ok", content_type="text/plain")),
     path("admin/", admin.site.urls),
     path("", include("catalog.urls")),
 ]

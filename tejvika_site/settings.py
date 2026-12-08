@@ -150,6 +150,15 @@ MEDIA_ROOT = DATA_DIR / 'media'
 if os.environ.get("CLOUDINARY_URL"):
     STORAGES["default"] = {"BACKEND": "catalog.storage.CloudinaryMediaStorage"}
 
+# Email (order alerts). Render's free plan blocks SMTP, so production sends through Brevo's HTTPS API.
+# DJANGO_FROM_EMAIL must be a sender address verified in Brevo, e.g. "Tejvika Enterprises <orders@example.com>".
+DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_FROM_EMAIL", "Tejvika Enterprises <webmaster@localhost>")
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+if BREVO_API_KEY:
+    EMAIL_BACKEND = "catalog.mail.BrevoEmailBackend"
+elif DEBUG:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
 # Print warnings and errors (including 500 tracebacks) to the console, so they show in the host's logs.
 LOGGING = {
     "version": 1,

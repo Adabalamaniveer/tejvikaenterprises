@@ -146,6 +146,8 @@ class SiteSettings(models.Model):
     email = models.EmailField(blank=True)
     whatsapp = models.CharField(max_length=20, blank=True, help_text="Digits with country code, e.g. 919876543210. Turns on WhatsApp buttons.")
     address = models.TextField(blank=True)
+    fssai_number = models.CharField("FSSAI registration / licence no.", max_length=20, blank=True, help_text="Shown in the website footer.")
+    order_alert_email = models.EmailField(blank=True, help_text="New orders are emailed here. Leave empty to use the company email above.")
     hero_title = models.CharField("home page heading", max_length=120, default="Healthy food for a healthier you")
     hero_text = models.TextField(
         "home page intro",
@@ -206,6 +208,12 @@ class Order(models.Model):
     @property
     def number(self):
         return f"TJ{self.pk:05d}"
+
+    @property
+    def whatsapp_number(self):
+        """Customer's phone in wa.me format (country code, digits only); assumes India for 10-digit numbers."""
+        digits = "".join(c for c in self.phone if c.isdigit()).lstrip("0")
+        return f"91{digits}" if len(digits) == 10 else digits
 
 
 class OrderItem(models.Model):

@@ -31,7 +31,9 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | Company phone, email, address, WhatsApp | **Site settings** (in the Catalog section). |
 | Logo, tagline, home page heading & intro | **Site settings** → Branding / Home page. |
 | Delivery charge & free-delivery amount | **Site settings** → Delivery. |
-| Customer orders | **Orders** – change status (New → Confirmed → Shipped → Delivered) from the list. |
+| Customer orders | **Orders** – change status (New → Confirmed → Shipped → Delivered) from the list. **💬 Message** opens WhatsApp with a confirmation for the customer. |
+| FSSAI number (footer) | **Site settings** → Contact details. |
+| Where order alerts are emailed | **Site settings** → Order alerts (empty = company email). |
 
 Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Checkout is cash on delivery.
 
@@ -56,5 +58,8 @@ Environment variables used:
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated domains, e.g. `tejvikaenterprises.in,www.tejvikaenterprises.in` |
 | `DATA_DIR` | Folder for `db.sqlite3` and `media/` (`/var/data` on Render) |
 | `DJANGO_HSTS_SECONDS` | Optional; enable only after HTTPS is confirmed |
+| `BREVO_API_KEY` | Sends order emails via Brevo (Render's free plan blocks normal SMTP email) |
+| `DJANGO_FROM_EMAIL` | Sender for order emails; must be verified in Brevo |
+| `CALLMEBOT_PHONE`, `CALLMEBOT_API_KEY` | WhatsApp alert to the owner for every new order (callmebot.com) |
 
 **Backups:** download `/var/data` regularly (Render Shell / SSH), or enable Render disk snapshots.

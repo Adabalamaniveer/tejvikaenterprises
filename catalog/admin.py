@@ -1,8 +1,11 @@
+from urllib.parse import quote
+
 from django.contrib import admin
 from django.shortcuts import redirect
 from django.utils.html import format_html
 
 from .models import Benefit, Category, Enquiry, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
+from .notifications import rupees
 
 admin.site.site_header = "Tejvika Admin"
 admin.site.site_title = "Tejvika Admin"
@@ -109,7 +112,8 @@ class EnquiryAdmin(admin.ModelAdmin):
 class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = [
         ("Branding", {"fields": ["company_name", "logo_preview", "logo", "tagline"]}),
-        ("Contact details", {"fields": ["phone", "email", "whatsapp", "address"]}),
+        ("Contact details", {"fields": ["phone", "email", "whatsapp", "address", "fssai_number"]}),
+        ("Order alerts", {"fields": ["order_alert_email"]}),
         ("Home page", {"fields": ["hero_title", "hero_text"]}),
         ("Delivery", {"fields": ["delivery_charge", "free_delivery_above"]}),
     ]
@@ -143,15 +147,26 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ["number", "name", "phone", "city", "total", "status", "created_at"]
+    list_display = ["number", "name", "phone", "whatsapp_customer", "city", "total", "status", "created_at"]
     list_editable = ["status"]
     list_filter = ["status", "created_at"]
     search_fields = ["id", "name", "phone", "email", "city", "pincode"]
-    readonly_fields = ["number", "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
-    fields = ["number", "status", "name", "phone", "email", "address", "city", "pincode", "notes",
+    readonly_fields = ["number", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
+    fields = ["number", "status", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
               "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
     inlines = [OrderItemInline]
 
     @admin.display(description="Order no.", ordering="id")
     def number(self, obj):
         return obj.number
+
+    @admin.display(description="WhatsApp")
+    def whatsapp_customer(self, obj):
+        """Opens WhatsApp with a ready-made confirmation message to the customer."""
+        if not obj.pk or not obj.whatsapp_number:
+            return "—"
+        site = SiteSettings.load()
+        text = (f"Hi {obj.name}, thank you for your order {obj.number} from {site.company_name} "
+                f"(total {rupees(obj.total)}). Your order is confirmed and we'll update you when it's shipped.")
+        return format_html('<a href="https://wa.me/{}?text={}" target="_blank" rel="noopener">💬 Message</a>',
+                           obj.whatsapp_number, quote(text))
