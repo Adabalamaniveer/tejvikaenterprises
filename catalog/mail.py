@@ -5,6 +5,7 @@ Everything else in the site just calls Django's normal send_mail().
 """
 import json
 import logging
+import urllib.error
 import urllib.request
 from email.utils import getaddresses, parseaddr
 
@@ -41,6 +42,11 @@ class BrevoEmailBackend(BaseEmailBackend):
             try:
                 urllib.request.urlopen(request, timeout=15).close()
                 sent += 1
+            except urllib.error.HTTPError as error:
+                # Brevo explains the problem in the response body (bad key, unverified sender, blocked IP...).
+                logger.error("Brevo rejected email to %s: HTTP %s %s", message.to, error.code, error.read().decode(errors="replace"))
+                if not self.fail_silently:
+                    raise
             except Exception:
                 logger.exception("Brevo could not send email to %s", message.to)
                 if not self.fail_silently:

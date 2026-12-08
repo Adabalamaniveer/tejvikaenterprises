@@ -1,4 +1,5 @@
-"""New-order alerts: email to the shop and the customer, and WhatsApp messages sent automatically.
+"""New-order alerts: Telegram message and Google Sheet row for the shop, email to the shop and the customer,
+and WhatsApp messages sent automatically.
 
 WhatsApp uses Meta's WhatsApp Cloud API when WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are set
 (alert to the shop, plus an optional confirmation to the customer); otherwise CallMeBot if configured.
@@ -14,6 +15,7 @@ import urllib.request
 
 from django.conf import settings
 from django.core.mail import EmailMessage
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +107,48 @@ def send_whatsapp(text):
     urllib.request.urlopen(f"https://api.callmebot.com/whatsapp.php?{query}", timeout=20).close()
 
 
+def post_json(url, payload, headers=None):
+    request = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json", **(headers or {})})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return response.read().decode(errors="replace")
+
+
+def telegram_jobs(alert):
+    """One message per chat in TELEGRAM_CHAT_IDS (comma-separated), sent by the shop's Telegram bot."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    chat_ids = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_IDS", "").split(",") if c.strip()]
+    if not token:
+        return []
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    return [(f"Telegram to {chat_id}", lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": f"🛒 {alert}"}))
+            for chat_id in chat_ids]
+
+
+SHEET_HEADERS = ["Order no.", "Date", "Customer", "Phone", "Email", "Address", "City", "Pincode", "Items",
+                 "Subtotal", "Delivery", "Total", "Payment", "Notes"]
+
+
+def sheet_text(value):
+    """Stop customer-typed text like "=..." or "+91..." being treated as a spreadsheet formula."""
+    return f"'{value}" if value[:1] in ("=", "+", "-", "@") else value
+
+
+def sheet_row(order):
+    row = [order.number, timezone.localtime(order.created_at).strftime("%Y-%m-%d %H:%M"), order.name, order.phone,
+            order.email, order.address, order.city, order.pincode, items_line(order), float(order.subtotal),
+            float(order.delivery_charge), float(order.total), order.payment_method, order.notes]
+    return [sheet_text(v) if isinstance(v, str) else v for v in row]
+
+
+def send_to_sheet(row):
+    """Append a row to the shop's Google Sheet through its Apps Script web app (see google_sheet_orders.gs)."""
+    reply = post_json(os.environ["GOOGLE_SHEET_URL"], {"secret": os.environ.get("GOOGLE_SHEET_SECRET", ""),
+                                                       "headers": SHEET_HEADERS, "row": row})
+    if reply.strip() != "ok":
+        raise RuntimeError(f"Google Sheet script replied: {reply[:200]}")
+
+
 def _send_all(jobs):
     for description, job in jobs:
         try:
@@ -121,6 +165,9 @@ def notify_new_order(order, site):
     """Build all messages now (while the database is available), then send them in the background."""
     jobs = []
     alert = shop_alert_text(order)
+    jobs += telegram_jobs(alert)
+    if os.environ.get("GOOGLE_SHEET_URL"):
+        jobs.append(("Google Sheet", lambda row=sheet_row(order): send_to_sheet(row)))
     if shop_email := site.order_alert_email or site.email:
         message = EmailMessage(f"New order {order.number} – {rupees(order.total)}", alert, settings.DEFAULT_FROM_EMAIL,
                                [shop_email], reply_to=[order.email] if order.email else None)

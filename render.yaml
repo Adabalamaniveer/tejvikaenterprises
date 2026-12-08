@@ -28,6 +28,14 @@ services:
         sync: false
       - key: DJANGO_SUPERUSER_EMAIL
         sync: false
+      - key: TELEGRAM_BOT_TOKEN    # new-order alerts on Telegram (from @BotFather)
+        sync: false
+      - key: TELEGRAM_CHAT_IDS     # who gets them, comma-separated chat ids
+        sync: false
+      - key: GOOGLE_SHEET_URL      # Apps Script web app URL (see google_sheet_orders.gs)
+        sync: false
+      - key: GOOGLE_SHEET_SECRET   # same secret as in the Apps Script
+        sync: false
       - key: BREVO_API_KEY         # order emails: Brevo → SMTP & API → API Keys
         sync: false
       - key: DJANGO_FROM_EMAIL     # a sender verified in Brevo, e.g. "Tejvika Enterprises <you@gmail.com>"

@@ -233,6 +233,26 @@ class OrderAlertTests(TestCase):
         self.assertEqual((body["to"], body["template"]["name"]), ("919876543210", "order_confirmation"))
         self.assertEqual([p["text"] for p in body["template"]["components"][0]["parameters"]], ["Asha", "TJ00001", "₹198"])
 
+    def test_telegram_and_google_sheet(self):
+        import json
+        import os
+        from unittest import mock
+
+        env = {"TELEGRAM_BOT_TOKEN": "bot:tok", "TELEGRAM_CHAT_IDS": "111, 222", "GOOGLE_SHEET_URL": "https://script.google.com/x/exec",
+               "GOOGLE_SHEET_SECRET": "s3cret"}
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"ok"
+        with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+            self.place_order(phone="+91 98765 43210", notes="=HYPERLINK(1)")
+        sent = [(call.args[0].full_url, json.loads(call.args[0].data)) for call in urlopen.call_args_list]
+        telegram = [body for url, body in sent if url == "https://api.telegram.org/botbot:tok/sendMessage"]
+        self.assertEqual([body["chat_id"] for body in telegram], ["111", "222"])
+        self.assertTrue(telegram[0]["text"].startswith("🛒 New order TJ00001"))
+        [sheet] = [body for url, body in sent if url == "https://script.google.com/x/exec"]
+        self.assertEqual(sheet["secret"], "s3cret")
+        row = dict(zip(sheet["headers"], sheet["row"]))
+        self.assertEqual((row["Order no."], row["Total"], row["Phone"], row["Notes"]), ("TJ00001", 198.0, "'+91 98765 43210", "'=HYPERLINK(1)"))
+
     def test_fssai_number_in_footer_and_admin_whatsapp_link(self):
         self.place_order()
         self.assertContains(self.client.get(reverse("catalog:home")), "FSSAI Reg. No. 23626112000310")

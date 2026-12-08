@@ -58,6 +58,8 @@ Environment variables used:
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated domains, e.g. `tejvikaenterprises.in,www.tejvikaenterprises.in` |
 | `DATA_DIR` | Folder for `db.sqlite3` and `media/` (`/var/data` on Render) |
 | `DJANGO_HSTS_SECONDS` | Optional; enable only after HTTPS is confirmed |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS` | New-order alert on Telegram to each chat id (comma-separated) |
+| `GOOGLE_SHEET_URL`, `GOOGLE_SHEET_SECRET` | Adds every order as a row in a Google Sheet – setup steps are in `google_sheet_orders.gs` |
 | `BREVO_API_KEY` | Sends order emails via Brevo (Render's free plan blocks normal SMTP email) |
 | `DJANGO_FROM_EMAIL` | Sender for order emails; must be verified in Brevo |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Automatic WhatsApp messages through Meta's WhatsApp Cloud API |
