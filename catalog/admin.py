@@ -1,11 +1,13 @@
 from urllib.parse import quote
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.shortcuts import redirect
+from django.urls import path
+from django.views.decorators.http import require_POST
 from django.utils.html import format_html
 
 from .models import Benefit, Category, Enquiry, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
-from .notifications import rupees
+from .notifications import rupees, test_alert_channels
 
 admin.site.site_header = "Tejvika Admin"
 admin.site.site_title = "Tejvika Admin"
@@ -131,6 +133,16 @@ class SiteSettingsAdmin(admin.ModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         # Skip the one-row list and open the settings form directly.
+        return redirect("admin:catalog_sitesettings_change", SiteSettings.load().pk)
+
+    def get_urls(self):
+        test = self.admin_site.admin_view(require_POST(self.test_alerts_view))
+        return [path("test-alerts/", test, name="catalog_sitesettings_test_alerts"), *super().get_urls()]
+
+    def test_alerts_view(self, request):
+        for channel, ok, detail in test_alert_channels(SiteSettings.load()):
+            level = messages.SUCCESS if ok else messages.WARNING if ok is None else messages.ERROR
+            self.message_user(request, f"{channel}: {detail}", level)
         return redirect("admin:catalog_sitesettings_change", SiteSettings.load().pk)
 
 

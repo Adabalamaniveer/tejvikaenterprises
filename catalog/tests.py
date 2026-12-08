@@ -253,6 +253,23 @@ class OrderAlertTests(TestCase):
         row = dict(zip(sheet["headers"], sheet["row"]))
         self.assertEqual((row["Order no."], row["Total"], row["Phone"], row["Notes"]), ("TJ00001", 198.0, "'+91 98765 43210", "'=HYPERLINK(1)"))
 
+    def test_admin_test_alerts_button_reports_each_channel(self):
+        import io
+        import os
+        import urllib.error
+        from unittest import mock
+
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        change_url = reverse("admin:catalog_sitesettings_change", args=[1])
+        self.assertContains(self.client.get(change_url), "Send test alerts")
+        error = urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(b'{"description":"chat not found"}'))
+        env = {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_IDS": "111"}
+        with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen", side_effect=error):
+            response = self.client.post(reverse("admin:catalog_sitesettings_test_alerts"), follow=True)
+        self.assertContains(response, "Telegram (111): HTTP 400: {&quot;description&quot;:&quot;chat not found&quot;}")
+        self.assertContains(response, "Google Sheet: not set up")
+        self.assertContains(response, "Email: not set up – BREVO_API_KEY is missing")
+
     def test_fssai_number_in_footer_and_admin_whatsapp_link(self):
         self.place_order()
         self.assertContains(self.client.get(reverse("catalog:home")), "FSSAI Reg. No. 23626112000310")

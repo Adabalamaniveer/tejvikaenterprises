@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -178,3 +179,51 @@ def notify_new_order(order, site):
         jobs.append(("customer email", message.send))
     jobs += whatsapp_jobs(order, alert)
     run_in_background(jobs)
+
+
+def test_alert_channels(site):
+    """Send a test through every alert channel right now and report what happened (used by the admin button).
+
+    Returns (channel, ok, detail) tuples; ok is None when a channel isn't set up.
+    """
+    results = []
+
+    def attempt(channel, send):
+        try:
+            send()
+            results.append((channel, True, "sent"))
+        except urllib.error.HTTPError as error:
+            results.append((channel, False, f"HTTP {error.code}: {error.read().decode(errors='replace')[:300]}"))
+        except Exception as error:
+            results.append((channel, False, f"{type(error).__name__}: {error}"[:300]))
+
+    text = f"✅ Test alert from the {site.company_name} website – order alerts are working."
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    chat_ids = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_IDS", "").split(",") if c.strip()]
+    if not token:
+        results.append(("Telegram", None, "not set up – TELEGRAM_BOT_TOKEN is missing in Render"))
+    elif not chat_ids:
+        results.append(("Telegram", False, "TELEGRAM_CHAT_IDS is missing in Render"))
+    for chat_id in chat_ids if token else []:
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        attempt(f"Telegram ({chat_id})", lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": text}))
+
+    if os.environ.get("GOOGLE_SHEET_URL"):
+        now = timezone.localtime().strftime("%Y-%m-%d %H:%M")
+        row = ["TEST", now, "Test alert – delete this row", "", "", "", "", "", "", 0, 0, 0, "", ""]
+        attempt("Google Sheet", lambda: send_to_sheet(row))
+    else:
+        results.append(("Google Sheet", None, "not set up – GOOGLE_SHEET_URL is missing in Render"))
+
+    shop_email = site.order_alert_email or site.email
+    if not shop_email:
+        results.append(("Email", None, "not set up – add an email in Site settings"))
+    elif not settings.BREVO_API_KEY:
+        results.append(("Email", None, "not set up – BREVO_API_KEY is missing in Render"))
+    else:
+        attempt(f"Email ({shop_email})", lambda: EmailMessage("Test alert", text, settings.DEFAULT_FROM_EMAIL, [shop_email]).send())
+
+    if os.environ.get("WHATSAPP_TOKEN") and os.environ.get("WHATSAPP_PHONE_NUMBER_ID") and os.environ.get("WHATSAPP_ALERT_TO"):
+        values = ["TEST", "₹0", "Test customer", "-", "Test alert", "-"]
+        attempt("WhatsApp", lambda: send_whatsapp_template(os.environ["WHATSAPP_ALERT_TO"], "new_order_alert", values))
+    return results
