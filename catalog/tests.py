@@ -126,3 +126,28 @@ class FavouritesTests(TestCase):
         self.product.is_active = False
         self.product.save()
         self.assertNotContains(self.client.get(reverse("catalog:favourites")), "Premium Makhana")
+
+
+class CloudinaryStorageTests(TestCase):
+    def test_upload_url_and_delete(self):
+        from unittest import mock
+
+        from django.core.files.base import ContentFile
+
+        from .storage import CloudinaryMediaStorage
+
+        storage = CloudinaryMediaStorage()
+        with mock.patch("cloudinary.uploader.upload") as upload, mock.patch("cloudinary.uploader.destroy") as destroy:
+            name = storage.save("products/poha.jpg", ContentFile(b"img"))
+            self.assertRegex(name, r"^products/poha_[0-9a-f]{8}\.jpg$")
+            self.assertEqual(upload.call_args.kwargs["public_id"], f"tejvika/{name[:-4]}")
+            storage.delete(name)
+            destroy.assert_called_once_with(f"tejvika/{name[:-4]}", resource_type="image")
+        with mock.patch.dict("os.environ", {"CLOUDINARY_URL": "cloudinary://key:secret@demo"}):
+            import cloudinary
+            cloudinary.reset_config()
+            url = storage.url("products/poha_ab12cd34.jpg")
+        cloudinary.reset_config()
+        self.assertTrue(url.startswith("https://res.cloudinary.com/demo/image/upload/"), url)
+        self.assertIn("f_auto", url)
+        self.assertTrue(url.endswith("tejvika/products/poha_ab12cd34.jpg"), url)

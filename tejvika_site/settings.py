@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 
+import dj_database_url
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -34,8 +36,8 @@ if RENDER_HOST := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(RENDER_HOST)
 CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1")]
 
-# Where the database and uploaded photos live. On Render this is the persistent disk (e.g. /var/data);
-# locally it defaults to the project folder.
+# Where the SQLite database and uploaded photos live when no DATABASE_URL / CLOUDINARY_URL is set.
+# Defaults to the project folder; on a host with a persistent disk point it at the disk (e.g. /var/data).
 DATA_DIR = Path(os.environ.get("DATA_DIR", BASE_DIR))
 
 
@@ -87,11 +89,13 @@ WSGI_APPLICATION = 'tejvika_site.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# DATABASE_URL (e.g. a Neon Postgres URL) takes priority; otherwise a local SQLite file.
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': DATA_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{DATA_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+        conn_health_checks=True,
+    )
 }
 
 
@@ -140,9 +144,11 @@ STORAGES = {
     },
 }
 
-# Uploaded product photos
+# Uploaded product photos: on Cloudinary when CLOUDINARY_URL is set, otherwise in MEDIA_ROOT.
 MEDIA_URL = 'media/'
 MEDIA_ROOT = DATA_DIR / 'media'
+if os.environ.get("CLOUDINARY_URL"):
+    STORAGES["default"] = {"BACKEND": "catalog.storage.CloudinaryMediaStorage"}
 
 if not DEBUG:
     # Render terminates HTTPS in front of the app.

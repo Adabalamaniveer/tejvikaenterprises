@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Render start step: runs every time the service starts, with the persistent disk mounted.
+# Render start step: runs every time the service starts.
 set -o errexit
-mkdir -p "$DATA_DIR/media"
+mkdir -p "${DATA_DIR:-.}/media"
 python manage.py migrate --noinput
 python manage.py seed_products --if-empty
 # Creates the admin login from DJANGO_SUPERUSER_* variables the first time; ignored once it exists.

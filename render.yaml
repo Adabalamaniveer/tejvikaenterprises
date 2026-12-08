@@ -1,16 +1,14 @@
-# Render Blueprint: New → Blueprint → pick this repo.
+# Render Blueprint (free plan): New → Blueprint → pick this repo.
+# The free plan has no persistent disk, so data lives in Neon Postgres (DATABASE_URL)
+# and uploaded photos on Cloudinary (CLOUDINARY_URL).
 services:
   - type: web
-    name: tejvika
+    name: tejvikaenterprises
     runtime: python
-    plan: starter            # a paid plan is required for the persistent disk
-    region: singapore        # closest Render region to India
+    plan: free
+    region: singapore
     buildCommand: ./build.sh
     startCommand: ./start.sh
-    disk:
-      name: tejvika-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.11
@@ -18,12 +16,14 @@ services:
         value: "0"
       - key: DJANGO_SECRET_KEY
         generateValue: true
-      - key: DATA_DIR
-        value: /var/data
       - key: DJANGO_ALLOWED_HOSTS
         value: tejvikaenterprises.in,www.tejvikaenterprises.in
+      - key: DATABASE_URL          # from Neon → Connect
+        sync: false
+      - key: CLOUDINARY_URL        # from Cloudinary → API Keys
+        sync: false
       - key: DJANGO_SUPERUSER_USERNAME
-        sync: false          # you type these in the Render dashboard; never commit them
+        sync: false
       - key: DJANGO_SUPERUSER_PASSWORD
         sync: false
       - key: DJANGO_SUPERUSER_EMAIL
