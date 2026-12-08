@@ -1,7 +1,11 @@
-"""New-order alerts: email to the shop and the customer, and a WhatsApp message to the shop.
+"""New-order alerts: email to the shop and the customer, and WhatsApp messages sent automatically.
+
+WhatsApp uses Meta's WhatsApp Cloud API when WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are set
+(alert to the shop, plus an optional confirmation to the customer); otherwise CallMeBot if configured.
 
 Alerts are sent in a background thread so a slow email or WhatsApp service never delays or breaks checkout.
 """
+import json
 import logging
 import os
 import threading
@@ -49,6 +53,49 @@ def customer_email_text(order, site):
     return "\n".join(lines)
 
 
+def one_line(text, limit=500):
+    """WhatsApp template values can't contain line breaks or long runs of spaces."""
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def items_line(order):
+    return ", ".join(f"{item.quantity} × {item.product_name}" for item in order.items.all())
+
+
+def send_whatsapp_template(to, template, values):
+    """Send an approved WhatsApp message template through Meta's Cloud API."""
+    version = os.environ.get("WHATSAPP_API_VERSION", "v26.0")
+    url = f"https://graph.facebook.com/{version}/{os.environ['WHATSAPP_PHONE_NUMBER_ID']}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to,
+        "type": "template",
+        "template": {
+            "name": template,
+            "language": {"code": os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE", "en")},
+            "components": [{"type": "body", "parameters": [{"type": "text", "text": one_line(v)} for v in values]}],
+        },
+    }
+    request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={
+        "Authorization": f"Bearer {os.environ['WHATSAPP_TOKEN']}", "Content-Type": "application/json"})
+    urllib.request.urlopen(request, timeout=20).close()
+
+
+def whatsapp_jobs(order, alert):
+    if not (os.environ.get("WHATSAPP_TOKEN") and os.environ.get("WHATSAPP_PHONE_NUMBER_ID")):
+        return [("shop WhatsApp (CallMeBot)", lambda: send_whatsapp(alert))]
+    jobs = []
+    if shop := os.environ.get("WHATSAPP_ALERT_TO"):
+        values = [order.number, rupees(order.total), order.name, order.phone, items_line(order),
+                  f"{order.address}, {order.city} - {order.pincode}"]
+        jobs.append(("shop WhatsApp", lambda v=values: send_whatsapp_template(shop, "new_order_alert", v)))
+    if os.environ.get("WHATSAPP_CUSTOMER_CONFIRMATION") == "1" and order.whatsapp_number:
+        values = [order.name, order.number, rupees(order.total)]
+        jobs.append(("customer WhatsApp", lambda v=values: send_whatsapp_template(order.whatsapp_number, "order_confirmation", v)))
+    return jobs
+
+
 def send_whatsapp(text):
     """Send a WhatsApp message to the shop owner through CallMeBot (free, owner's own number only)."""
     phone, api_key = os.environ.get("CALLMEBOT_PHONE"), os.environ.get("CALLMEBOT_API_KEY")
@@ -82,5 +129,5 @@ def notify_new_order(order, site):
         message = EmailMessage(f"Your {site.company_name} order {order.number}", customer_email_text(order, site),
                                settings.DEFAULT_FROM_EMAIL, [order.email], reply_to=[site.email] if site.email else None)
         jobs.append(("customer email", message.send))
-    jobs.append(("shop WhatsApp", lambda: send_whatsapp(alert)))
+    jobs += whatsapp_jobs(order, alert)
     run_in_background(jobs)

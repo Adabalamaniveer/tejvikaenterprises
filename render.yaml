@@ -32,7 +32,15 @@ services:
         sync: false
       - key: DJANGO_FROM_EMAIL     # a sender verified in Brevo, e.g. "Tejvika Enterprises <you@gmail.com>"
         sync: false
-      - key: CALLMEBOT_PHONE       # WhatsApp order alerts to the owner, e.g. +919876543210
+      - key: WHATSAPP_TOKEN        # automatic WhatsApp via Meta Cloud API (permanent System User token)
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_ALERT_TO     # shop's WhatsApp number for new-order alerts, e.g. 919876543210
+        sync: false
+      - key: WHATSAPP_CUSTOMER_CONFIRMATION   # "1" to also send customers a WhatsApp confirmation
+        sync: false
+      - key: CALLMEBOT_PHONE       # alternative free owner alert (used only if WhatsApp Cloud API isn't set)
         sync: false
       - key: CALLMEBOT_API_KEY
         sync: false

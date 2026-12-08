@@ -60,6 +60,9 @@ Environment variables used:
 | `DJANGO_HSTS_SECONDS` | Optional; enable only after HTTPS is confirmed |
 | `BREVO_API_KEY` | Sends order emails via Brevo (Render's free plan blocks normal SMTP email) |
 | `DJANGO_FROM_EMAIL` | Sender for order emails; must be verified in Brevo |
-| `CALLMEBOT_PHONE`, `CALLMEBOT_API_KEY` | WhatsApp alert to the owner for every new order (callmebot.com) |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Automatic WhatsApp messages through Meta's WhatsApp Cloud API |
+| `WHATSAPP_ALERT_TO` | Shop's WhatsApp number (e.g. `919876543210`) – gets the `new_order_alert` template for every order |
+| `WHATSAPP_CUSTOMER_CONFIRMATION` | `1` to also send customers the `order_confirmation` template |
+| `CALLMEBOT_PHONE`, `CALLMEBOT_API_KEY` | Free alternative owner alert (callmebot.com), used only if the Cloud API isn't set |
 
 **Backups:** download `/var/data` regularly (Render Shell / SSH), or enable Render disk snapshots.

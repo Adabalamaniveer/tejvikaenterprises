@@ -212,6 +212,27 @@ class OrderAlertTests(TestCase):
         self.assertIn("New+order+TJ", urlopen.call_args.args[0])
         self.assertContains(response, "Thank you, Asha")
 
+    def test_automatic_whatsapp_via_cloud_api_to_shop_and_customer(self):
+        import json
+        import os
+        from unittest import mock
+
+        env = {"WHATSAPP_TOKEN": "tok", "WHATSAPP_PHONE_NUMBER_ID": "555", "WHATSAPP_ALERT_TO": "919000000001",
+               "WHATSAPP_CUSTOMER_CONFIRMATION": "1", "CALLMEBOT_PHONE": "+91", "CALLMEBOT_API_KEY": "x"}
+        with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen") as urlopen:
+            self.place_order(notes="Ring\nthe bell")
+        shop, customer = [call.args[0] for call in urlopen.call_args_list]
+        self.assertEqual(shop.full_url, "https://graph.facebook.com/v26.0/555/messages")
+        self.assertEqual(shop.headers["Authorization"], "Bearer tok")
+        body = json.loads(shop.data)
+        self.assertEqual((body["to"], body["template"]["name"]), ("919000000001", "new_order_alert"))
+        values = [p["text"] for p in body["template"]["components"][0]["parameters"]]
+        self.assertEqual(values, ["TJ00001", "₹198", "Asha", "98765 43210", "2 × Roasted Makhana – Peri Peri Flavor",
+                                  "1 MG Road, Hyderabad - 500001"])
+        body = json.loads(customer.data)
+        self.assertEqual((body["to"], body["template"]["name"]), ("919876543210", "order_confirmation"))
+        self.assertEqual([p["text"] for p in body["template"]["components"][0]["parameters"]], ["Asha", "TJ00001", "₹198"])
+
     def test_fssai_number_in_footer_and_admin_whatsapp_link(self):
         self.place_order()
         self.assertContains(self.client.get(reverse("catalog:home")), "FSSAI Reg. No. 23626112000310")

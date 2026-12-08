@@ -8,7 +8,7 @@ from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
 from .models import Category, Order, OrderItem, Product, SiteSettings
-from .notifications import order_summary, notify_new_order
+from .notifications import notify_new_order
 
 
 def visible_products():
@@ -134,7 +134,7 @@ def checkout(request):
 
 def order_success(request):
     order = get_object_or_404(Order.objects.prefetch_related("items"), pk=request.session.get("last_order"))
-    whatsapp_text = f"Hi, I placed order {order.number} on your website.\n\n{order_summary(order)}"
+    whatsapp_text = f"Hi, I have a question about my order {order.number}."
     return render(request, "catalog/order_success.html", {"order": order, "whatsapp_text": whatsapp_text})
 
 
