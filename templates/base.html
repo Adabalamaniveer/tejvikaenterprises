@@ -18,7 +18,7 @@
         {% if site.tagline %}<span class="logo-tag">{{ site.tagline }}</span>{% endif %}
       </a>
       <div class="header-icons">
-        <a href="{% if user.is_authenticated %}{% url 'catalog:account' %}{% else %}{% url 'catalog:login' %}{% endif %}" class="icon-link" aria-label="{% if user.is_authenticated %}My account{% else %}Log in{% endif %}">
+        <a href="{% if user.is_authenticated %}{% url 'catalog:account' %}{% else %}{% url 'catalog:login' %}{% endif %}" class="icon-link"{% if not user.is_authenticated %} data-auth-open="login"{% endif %} aria-label="{% if user.is_authenticated %}My account{% else %}Log in{% endif %}">
           <span class="icon-wrap">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           </span>
@@ -82,5 +82,6 @@
     </div>
     <div class="container footer-bottom">© {% now "Y" %} {{ site.company_name }}. All rights reserved.{% if site.fssai_number %} · FSSAI Reg. No. {{ site.fssai_number }}{% endif %}</div>
   </footer>
+  {% include "catalog/_auth_modal.html" %}
 </body>
 </html>

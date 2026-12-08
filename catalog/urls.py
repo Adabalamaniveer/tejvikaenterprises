@@ -20,6 +20,7 @@ urlpatterns = [
     path("checkout/", views.checkout, name="checkout"),
     path("order-placed/", views.order_success, name="order_success"),
     path("account/", accounts.account, name="account"),
+    path("account/details/", accounts.account_details, name="account_details"),
     path("account/login/", accounts.CustomerLoginView.as_view(), name="login"),
     path("account/signup/", accounts.signup, name="signup"),
     path("account/logout/", LogoutView.as_view(), name="logout"),

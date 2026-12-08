@@ -2,7 +2,15 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Category, Enquiry, Order, Product, SiteSettings
+from .models import Category, CustomerProfile, Enquiry, Order, Product, SiteSettings
+
+
+def log_in_customer(client, email="asha@example.com", phone="9876543210"):
+    """Checkout needs a logged-in customer with delivery details saved."""
+    user = User.objects.create_user(email, email, "Makhana@2026!", first_name="Asha")
+    CustomerProfile.objects.create(user=user, phone=phone, address="1 MG Road", city="Hyderabad", pincode="500001")
+    client.force_login(user)
+    return user
 
 
 class CatalogTests(TestCase):
@@ -45,6 +53,7 @@ class CartAndCheckoutTests(TestCase):
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
         self.no_price = Product.objects.create(category=cat, name="Ragi Laddu")
         SiteSettings.objects.create(phone="+91 98765 43210", email="hello@tejvika.com", address="Hyderabad", delivery_charge=40, free_delivery_above=500)
+        log_in_customer(self.client)
 
     def add(self, product, qty=1):
         return self.client.post(reverse("catalog:cart_add", args=[product.pk]), {"quantity": qty})
@@ -173,6 +182,7 @@ class OrderAlertTests(TestCase):
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
         SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919876543210", fssai_number="23626112000310")
+        log_in_customer(self.client, email="buyer@example.com", phone="9000000009")
 
     def place_order(self, **extra):
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
@@ -325,8 +335,18 @@ class CustomerAccountTests(TestCase):
                 "password1": self.password, "password2": self.password, **extra}
         return self.client.post(reverse("catalog:signup"), data)
 
+    def complete_details(self, next_url, phone="+91 98765 43210"):
+        return self.client.post(reverse("catalog:account_details"), {
+            "name": "Asha Rao", "phone": phone, "address": "1 MG Road", "city": "Hyderabad",
+            "pincode": "500001", "next": next_url, "welcome": "1"})
+
     def test_signup_logs_in_and_can_log_in_with_email_or_mobile(self):
-        self.assertRedirects(self.signup(), reverse("catalog:account"))
+        details = reverse("catalog:account_details") + "?next=%2Faccount%2F&welcome=1"
+        self.assertRedirects(self.signup(), details)
+        self.assertContains(self.client.get(details), "Complete your details")
+        self.assertContains(self.client.post(details, {"name": "Asha Rao", "phone": "9876543210", "address": "", "city": "",
+                                                       "pincode": "12", "welcome": "1"}), "6-digit pincode")
+        self.assertRedirects(self.complete_details("/account/"), reverse("catalog:account"))
         user = User.objects.get()
         self.assertEqual((user.username, user.email, user.first_name, user.profile.phone_digits),
                          ("asha@example.com", "asha@example.com", "Asha Rao", "9876543210"))
@@ -355,6 +375,7 @@ class CustomerAccountTests(TestCase):
 
     def test_checkout_is_prefilled_and_order_shows_in_account(self):
         self.signup()
+        self.complete_details("")
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
         response = self.client.get(reverse("catalog:checkout"))
         self.assertContains(response, 'value="Asha Rao"')
@@ -366,21 +387,38 @@ class CustomerAccountTests(TestCase):
         response = self.client.get(reverse("catalog:account"))
         self.assertContains(response, order.number)
         self.assertContains(response, "2 × Roasted Makhana – Peri Peri Flavor")
-        self.assertContains(response, "1 MG Road")  # address saved to the profile for next time
+        self.assertContains(response, "Deliver to: 1 MG Road")
+        response = self.client.get(reverse("catalog:account_details"))
+        self.assertContains(response, "Account details")
+        self.assertContains(response, "1 MG Road")
 
-    def test_guest_checkout_still_works_and_other_customers_orders_are_private(self):
+    def test_checkout_needs_login_then_details_and_orders_are_private(self):
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]))
-        self.client.post(reverse("catalog:checkout"), {"name": "Guest", "phone": "9876500000", "address": "x",
-                                                       "city": "Hyd", "pincode": "500001"})
-        self.assertIsNone(Order.objects.get().user)
-        self.signup()
+        self.assertRedirects(self.client.get(reverse("catalog:checkout")), reverse("catalog:login") + "?next=/checkout/")
+        self.assertContains(self.client.get(reverse("catalog:cart")), 'data-auth-open="login" data-next="/checkout/"')
+        # Logging in without saved details goes to "Complete your details", then on to checkout (cart is kept).
+        user = User.objects.create_user("new@example.com", "new@example.com", self.password, first_name="New")
+        response = self.client.post(reverse("catalog:login"), {"username": "new@example.com", "password": self.password, "next": "/checkout/"})
+        self.assertRedirects(response, reverse("catalog:account_details") + "?next=%2Fcheckout%2F&welcome=1")
+        self.assertRedirects(self.complete_details("/checkout/", phone="9000000004"), "/checkout/")
+        self.client.post(reverse("catalog:checkout"), {"name": "New", "phone": "9876543210", "address": "x", "city": "Hyd", "pincode": "500001"})
+        self.assertEqual(Order.objects.get().user, user)
+        self.client.post(reverse("catalog:logout"))
+        self.signup(phone="9000000005")
         self.assertNotContains(self.client.get(reverse("catalog:account")), Order.objects.get().number)
 
+    def test_popup_shown_only_to_visitors(self):
+        self.assertContains(self.client.get(reverse("catalog:home")), 'id="auth-modal"')
+        self.signup()
+        self.assertNotContains(self.client.get(reverse("catalog:home")), 'id="auth-modal"')
+
     def test_signup_next_is_kept_but_external_redirects_are_blocked(self):
-        self.assertRedirects(self.signup(next="/checkout/"), "/checkout/", fetch_redirect_response=False)
+        details = reverse("catalog:account_details")
+        self.assertRedirects(self.signup(next="/checkout/"), details + "?next=%2Fcheckout%2F&welcome=1")
         self.client.post(reverse("catalog:logout"))
         response = self.signup(email="b@example.com", phone="9000000003", next="https://evil.example.com/")
-        self.assertRedirects(response, reverse("catalog:account"))
+        self.assertRedirects(response, details + "?next=%2Faccount%2F&welcome=1")
+        self.assertRedirects(self.complete_details("https://evil.example.com/", phone="9000000003"), details, fetch_redirect_response=False)
 
     def test_staff_can_still_log_in_to_admin_with_username(self):
         User.objects.create_superuser("admin", password="x-Strong-Pass-1")

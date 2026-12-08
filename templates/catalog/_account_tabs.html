@@ -1,0 +1,10 @@
+<section class="page-head">
+  <div class="container account-head">
+    <div><h1>My account</h1><p class="lead">{{ user.first_name|default:user.email }} · {{ user.email }}</p></div>
+    <form method="post" action="{% url 'catalog:logout' %}">{% csrf_token %}<button class="btn btn-outline btn-small" type="submit">Log out</button></form>
+  </div>
+  <nav class="container account-tabs" aria-label="My account">
+    <a href="{% url 'catalog:account' %}" {% if tab == "orders" %}class="active" aria-current="page"{% endif %}>My orders</a>
+    <a href="{% url 'catalog:account_details' %}" {% if tab == "details" %}class="active" aria-current="page"{% endif %}>Account details</a>
+  </nav>
+</section>

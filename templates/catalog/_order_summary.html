@@ -10,5 +10,6 @@
   <div class="summary-row"><span>Delivery</span><span>{% if delivery %}₹{{ delivery|floatformat:"-2"|intcomma }}{% else %}Free{% endif %}</span></div>
   {% if site.free_delivery_above and delivery %}<p class="muted small">Free delivery on orders of ₹{{ site.free_delivery_above|floatformat:"-2"|intcomma }} or more.</p>{% endif %}
   <div class="summary-row summary-total"><span>Total</span><span>₹{{ total|floatformat:"-2"|intcomma }}</span></div>
-  {% if show_checkout %}<a href="{% url 'catalog:checkout' %}" class="btn btn-block">Proceed to checkout</a>{% endif %}
+  {% if show_checkout %}<a href="{% url 'catalog:checkout' %}" class="btn btn-block"{% if not user.is_authenticated %} data-auth-open="login" data-next="{% url 'catalog:checkout' %}"{% endif %}>Proceed to checkout</a>
+  {% if not user.is_authenticated %}<p class="small muted center">You'll be asked to log in or create an account.</p>{% endif %}{% endif %}
 </aside>

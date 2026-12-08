@@ -1,4 +1,8 @@
-"""Customer accounts: sign up, log in (email or mobile), log out and the "My account" page."""
+"""Customer accounts: sign up, log in (email or mobile), log out, and the My account tabs (orders, account details).
+
+After signing up (or logging in without an address saved) the customer is sent to "Account details" to complete
+their delivery details, then on to wherever they were going (e.g. checkout).
+"""
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, password_validation
@@ -7,6 +11,8 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
 from django.db import transaction
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.http import urlencode
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from .models import CustomerProfile, mobile_digits
@@ -16,6 +22,16 @@ User = get_user_model()
 
 def profile_for(user):
     return CustomerProfile.objects.get_or_create(user=user)[0]
+
+
+def details_complete(user):
+    profile = profile_for(user)
+    return bool(profile.phone and profile.address and profile.city and profile.pincode)
+
+
+def details_url(next_url):
+    """The "complete your details" step, continuing to next_url afterwards."""
+    return f"{reverse('catalog:account_details')}?{urlencode({'next': next_url, 'welcome': 1})}"
 
 
 def clean_mobile(phone, exclude_user=None):
@@ -89,10 +105,19 @@ class ProfileForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["name"].initial = self.instance.user.first_name
+        for name in ["address", "city", "pincode"]:
+            self.fields[name].required = True
+        self.fields["address"].label = "Delivery address"
         self.order_fields(["name", "phone", "address", "city", "pincode"])
 
     def clean_phone(self):
         return clean_mobile(self.cleaned_data["phone"], exclude_user=self.instance.user)
+
+    def clean_pincode(self):
+        pincode = self.cleaned_data["pincode"].strip()
+        if not (pincode.isdigit() and len(pincode) == 6):
+            raise forms.ValidationError("Please enter a 6-digit pincode.")
+        return pincode
 
     def save(self, commit=True):
         self.instance.user.first_name = self.cleaned_data["name"]
@@ -112,6 +137,10 @@ class CustomerLoginView(LoginView):
     authentication_form = LoginForm
     redirect_authenticated_user = True
 
+    def get_success_url(self):
+        url = super().get_success_url()
+        return url if details_complete(self.request.user) else details_url(url)
+
 
 def signup(request):
     if request.user.is_authenticated:
@@ -121,16 +150,26 @@ def signup(request):
         user = form.save()
         login(request, user, backend="catalog.auth_backends.EmailOrPhoneBackend")
         messages.success(request, f"Welcome to Tejvika, {user.first_name}! Your account is ready.")
-        return redirect(_next_url(request, "catalog:account"))
+        return redirect(details_url(_next_url(request, reverse("catalog:account"))))
     return render(request, "catalog/signup.html", {"form": form, "next": _next_url(request, "")})
 
 
 @login_required
 def account(request):
+    """My account → My orders tab."""
+    orders = request.user.orders.prefetch_related("items")
+    return render(request, "catalog/account.html", {"orders": orders, "tab": "orders"})
+
+
+@login_required
+def account_details(request):
+    """My account → Account details tab (also the "complete your details" step after signing up)."""
     form = ProfileForm(request.POST or None, instance=profile_for(request.user))
+    next_url = _next_url(request, "")
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Your details have been saved.")
-        return redirect("catalog:account")
-    orders = request.user.orders.prefetch_related("items")
-    return render(request, "catalog/account.html", {"form": form, "orders": orders})
+        return redirect(next_url or "catalog:account_details")
+    welcome = bool(request.GET.get("welcome") or request.POST.get("welcome"))
+    return render(request, "catalog/account_details.html",
+                  {"form": form, "tab": "details", "next": next_url, "welcome": welcome})

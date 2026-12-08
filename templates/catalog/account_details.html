@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Account details – Tejvika{% endblock %}
+{% block content %}
+{% if welcome %}
+<section class="section">
+  <div class="container auth-wrap">
+    <form method="post" class="form auth-card">
+      {% csrf_token %}
+      <h1>Complete your details</h1>
+      <p class="muted">Just once – we'll use these to deliver your orders and fill in checkout for you.</p>
+      {{ form.as_div }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="welcome" value="1">
+      <button class="btn btn-block" type="submit">Save and continue</button>
+    </form>
+  </div>
+</section>
+{% else %}
+{% include "catalog/_account_tabs.html" %}
+<section class="section">
+  <div class="container narrow">
+    <form method="post" class="form">
+      {% csrf_token %}
+      <h3>Personal & delivery details</h3>
+      <div class="readonly-field"><label>Email</label><span>{{ user.email }}</span></div>
+      {{ form.as_div }}
+      <button class="btn" type="submit">Save details</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
