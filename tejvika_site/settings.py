@@ -118,6 +118,13 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
+# Customer accounts: log in with email or mobile number; staff can still use their username for /admin/.
+AUTHENTICATION_BACKENDS = ["catalog.auth_backends.EmailOrPhoneBackend", "django.contrib.auth.backends.ModelBackend"]
+LOGIN_URL = "catalog:login"
+LOGIN_REDIRECT_URL = "catalog:account"
+LOGOUT_REDIRECT_URL = "catalog:home"
+
+
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 

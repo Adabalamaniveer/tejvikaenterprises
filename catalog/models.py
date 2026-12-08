@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -177,6 +178,29 @@ class SiteSettings(models.Model):
         return self.delivery_charge
 
 
+def mobile_digits(phone):
+    """Last 10 digits of a phone number, so "+91 98765 43210" and "9876543210" match."""
+    return "".join(c for c in phone if c.isdigit())[-10:]
+
+
+class CustomerProfile(models.Model):
+    """Extra details for a customer account (the login itself is Django's User: email, password, name)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile")
+    phone = models.CharField(max_length=20, blank=True)
+    phone_digits = models.CharField(max_length=10, blank=True, db_index=True, editable=False)
+    address = models.TextField(blank=True)
+    city = models.CharField(max_length=60, blank=True)
+    pincode = models.CharField(max_length=10, blank=True)
+
+    def __str__(self):
+        return f"Profile of {self.user}"
+
+    def save(self, *args, **kwargs):
+        self.phone_digits = mobile_digits(self.phone)
+        super().save(*args, **kwargs)
+
+
 class Order(models.Model):
     class Status(models.TextChoices):
         NEW = "new", "New"
@@ -185,6 +209,8 @@ class Order(models.Model):
         DELIVERED = "delivered", "Delivered"
         CANCELLED = "cancelled", "Cancelled"
 
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name="orders", verbose_name="customer account")
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=20)
     email = models.EmailField(blank=True)

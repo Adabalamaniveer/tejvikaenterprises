@@ -14,6 +14,7 @@
       <div class="summary-row"><span>Delivery</span><span>{% if order.delivery_charge %}₹{{ order.delivery_charge|floatformat:"-2"|intcomma }}{% else %}Free{% endif %}</span></div>
       <div class="summary-row summary-total"><span>Total ({{ order.payment_method|lower }})</span><span>₹{{ order.total|floatformat:"-2"|intcomma }}</span></div>
     </div>
+    {% if user.is_authenticated %}<p class="muted">You can track this order any time in <a href="{% url 'catalog:account' %}">My account</a>.</p>{% endif %}
     <p>
       {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn">💬 Questions? Chat with us</a>{% endif %}
       <a href="{% url 'catalog:product_list' %}" class="btn{% if site.whatsapp %} btn-outline{% endif %}">Continue shopping</a>

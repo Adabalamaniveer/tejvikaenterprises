@@ -155,6 +155,11 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; color: var(--maroon); }
 .focus-item span { font-size: 2.2rem; display: block; }
 .focus-item h3 { font-size: 1.05rem; margin: 10px 0 6px; }
 .focus-item p { color: var(--muted); font-size: .88rem; margin: 0; }
+.fssai-row { margin-top: 32px; }
+.fssai-badge { display: inline-flex; align-items: center; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 20px; box-shadow: var(--shadow); text-align: left; margin-bottom: 1.2em; }
+.fssai-badge img { height: 42px; width: auto; }
+.fssai-badge strong { display: block; color: var(--green-dark); font-size: .95rem; }
+.fssai-badge span { color: var(--muted); font-size: .88rem; letter-spacing: .02em; }
 
 /* Favourites */
 .fav-form { margin: 0; }
@@ -186,6 +191,19 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; color: var(--maroon); }
 .summary-total { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 700; font-size: 1.15rem; }
 .summary.left { text-align: left; position: static; margin: 24px 0; }
 .small { font-size: .82rem; margin: 0; }
+
+/* Customer accounts */
+.auth-wrap { display: flex; justify-content: center; }
+.auth-card { width: min(440px, 100%); }
+.auth-card h1 { font-family: "Playfair Display", serif; font-size: 2rem; margin: 0; }
+.auth-card .muted { margin: 0; }
+.auth-switch { text-align: center; margin: 4px 0 0; font-size: .92rem; }
+.account-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.order-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; display: grid; gap: 10px; }
+.order-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.status { font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--cream-deep); color: var(--maroon); }
+.status-delivered { background: #e7f2dc; color: var(--green-dark); }
+.status-cancelled { background: #f1e9e4; color: var(--muted); }
 .empty { text-align: center; padding: 40px 0; }
 .success-icon { width: 72px; height: 72px; border-radius: 50%; background: var(--green); color: #fff; font-size: 2.2rem; display: grid; place-items: center; margin: 0 auto 16px; }
 .narrow.center { margin-inline: auto; }

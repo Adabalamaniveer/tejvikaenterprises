@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}My account – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div class="container account-head">
+    <div><h1>Hi, {{ user.first_name|default:user.email }}</h1><p class="lead">{{ user.email }}</p></div>
+    <form method="post" action="{% url 'catalog:logout' %}">{% csrf_token %}<button class="btn btn-outline btn-small" type="submit">Log out</button></form>
+  </div>
+</section>
+<section class="section">
+  <div class="container cart-layout">
+    <div>
+      <h2 class="section-title">My orders</h2>
+      {% for order in orders %}
+        <div class="order-card">
+          <div class="order-card-head">
+            <div><strong>{{ order.number }}</strong> <span class="muted">· {{ order.created_at|date:"j M Y, g:i a" }}</span></div>
+            <span class="status status-{{ order.status }}">{{ order.get_status_display }}</span>
+          </div>
+          <ul class="summary-items">
+            {% for item in order.items.all %}<li><span>{{ item.quantity }} × {{ item.product_name }}</span><span>₹{{ item.line_total|floatformat:"-2"|intcomma }}</span></li>{% endfor %}
+          </ul>
+          <div class="summary-row summary-total"><span>Total ({{ order.payment_method|lower }})</span><span>₹{{ order.total|floatformat:"-2"|intcomma }}</span></div>
+        </div>
+      {% empty %}
+        <p class="muted">You haven't placed any orders yet.</p>
+        <p><a href="{% url 'catalog:product_list' %}" class="btn">Start shopping</a></p>
+      {% endfor %}
+    </div>
+    <form method="post" class="form">
+      {% csrf_token %}
+      <h3>My details</h3>
+      <p class="small muted">Used to fill in checkout for you.</p>
+      {{ form.as_div }}
+      <button class="btn" type="submit">Save details</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

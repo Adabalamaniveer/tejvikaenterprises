@@ -4,6 +4,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from .accounts import profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
@@ -114,11 +115,22 @@ def checkout(request):
     subtotal = cart.subtotal(lines)
     delivery = SiteSettings.load().delivery_for(subtotal)
 
-    form = CheckoutForm(request.POST or None)
+    initial = {}
+    if request.user.is_authenticated:
+        profile = profile_for(request.user)
+        initial = {"name": request.user.first_name, "email": request.user.email, "phone": profile.phone,
+                   "address": profile.address, "city": profile.city, "pincode": profile.pincode}
+    form = CheckoutForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             order = form.save(commit=False)
             order.subtotal, order.delivery_charge, order.total = subtotal, delivery, subtotal + delivery
+            if request.user.is_authenticated:
+                order.user = request.user
+                # Remember the delivery address for next time.
+                profile.address, profile.city, profile.pincode = order.address, order.city, order.pincode
+                profile.phone = profile.phone or order.phone
+                profile.save()
             order.save()
             OrderItem.objects.bulk_create(
                 OrderItem(order=order, product=line["product"], product_name=str(line["product"]),

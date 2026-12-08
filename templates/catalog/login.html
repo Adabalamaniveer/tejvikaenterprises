@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Log in – Tejvika{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container auth-wrap">
+    <form method="post" class="form auth-card">
+      {% csrf_token %}
+      <h1>Log in</h1>
+      <p class="muted">Welcome back! Log in to see your orders and check out faster.</p>
+      {{ form.as_div }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-block" type="submit">Log in</button>
+      <p class="small muted">Forgot your password? {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ 'Hi, I forgot my Tejvika account password.'|urlencode:'' }}" target="_blank" rel="noopener">Message us on WhatsApp</a>{% else %}<a href="{% url 'catalog:contact' %}">Contact us</a>{% endif %} and we'll reset it.</p>
+      <p class="auth-switch">New to Tejvika? <a href="{% url 'catalog:signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></p>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -1,12 +1,14 @@
 from urllib.parse import quote
 
 from django.contrib import admin, messages
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import User
 from django.shortcuts import redirect
 from django.urls import path
 from django.views.decorators.http import require_POST
 from django.utils.html import format_html
 
-from .models import Benefit, Category, Enquiry, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
+from .models import Benefit, Category, CustomerProfile, Enquiry, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
 from .notifications import rupees, test_alert_channels
 
 admin.site.site_header = "Tejvika Admin"
@@ -163,8 +165,8 @@ class OrderAdmin(admin.ModelAdmin):
     list_editable = ["status"]
     list_filter = ["status", "created_at"]
     search_fields = ["id", "name", "phone", "email", "city", "pincode"]
-    readonly_fields = ["number", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
-    fields = ["number", "status", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
+    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
+    fields = ["number", "status", "user", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
               "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
     inlines = [OrderItemInline]
 
@@ -182,3 +184,25 @@ class OrderAdmin(admin.ModelAdmin):
                 f"(total {rupees(obj.total)}). Your order is confirmed and we'll update you when it's shipped.")
         return format_html('<a href="https://wa.me/{}?text={}" target="_blank" rel="noopener">💬 Message</a>',
                            obj.whatsapp_number, quote(text))
+
+
+class CustomerProfileInline(admin.StackedInline):
+    model = CustomerProfile
+    can_delete = False
+    verbose_name = verbose_name_plural = "Customer details"
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class CustomerUserAdmin(UserAdmin):
+    """Website customers and staff. Use "Change password" on a customer to reset a forgotten password."""
+
+    inlines = [CustomerProfileInline]
+    list_display = ["email", "first_name", "phone", "is_staff", "date_joined"]
+    search_fields = ["username", "email", "first_name", "profile__phone"]
+
+    @admin.display(description="Mobile")
+    def phone(self, obj):
+        return getattr(getattr(obj, "profile", None), "phone", "")

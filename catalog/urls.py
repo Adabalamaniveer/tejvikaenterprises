@@ -1,6 +1,7 @@
+from django.contrib.auth.views import LogoutView
 from django.urls import path
 
-from . import views
+from . import accounts, views
 
 app_name = "catalog"
 
@@ -18,4 +19,8 @@ urlpatterns = [
     path("favourites/toggle/<int:product_id>/", views.favourite_toggle, name="favourite_toggle"),
     path("checkout/", views.checkout, name="checkout"),
     path("order-placed/", views.order_success, name="order_success"),
+    path("account/", accounts.account, name="account"),
+    path("account/login/", accounts.CustomerLoginView.as_view(), name="login"),
+    path("account/signup/", accounts.signup, name="signup"),
+    path("account/logout/", LogoutView.as_view(), name="logout"),
 ]

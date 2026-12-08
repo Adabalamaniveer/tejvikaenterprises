@@ -1,0 +1,6 @@
+{% load static %}{% if site.fssai_number %}
+<div class="fssai-badge">
+  <img src="{% static 'img/fssai-logo.png' %}" alt="FSSAI" width="87" height="42">
+  <div><strong>FSSAI Registered</strong><span>Reg. No. {{ site.fssai_number }}</span></div>
+</div>
+{% endif %}

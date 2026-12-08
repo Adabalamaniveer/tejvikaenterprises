@@ -18,6 +18,12 @@
         {% if site.tagline %}<span class="logo-tag">{{ site.tagline }}</span>{% endif %}
       </a>
       <div class="header-icons">
+        <a href="{% if user.is_authenticated %}{% url 'catalog:account' %}{% else %}{% url 'catalog:login' %}{% endif %}" class="icon-link" aria-label="{% if user.is_authenticated %}My account{% else %}Log in{% endif %}">
+          <span class="icon-wrap">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </span>
+          <span class="icon-label">{% if user.is_authenticated %}Account{% else %}Login{% endif %}</span>
+        </a>
         <a href="{% url 'catalog:favourites' %}" class="icon-link" aria-label="Favourites, {{ favourites_count }} item{{ favourites_count|pluralize }}">
           <span class="icon-wrap">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>

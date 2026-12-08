@@ -272,7 +272,10 @@ class OrderAlertTests(TestCase):
 
     def test_fssai_number_in_footer_and_admin_whatsapp_link(self):
         self.place_order()
-        self.assertContains(self.client.get(reverse("catalog:home")), "FSSAI Reg. No. 23626112000310")
+        for page in ["catalog:home", "catalog:about"]:
+            response = self.client.get(reverse(page))
+            self.assertContains(response, "Reg. No. 23626112000310")
+            self.assertContains(response, "img/fssai-logo")
         self.client.force_login(User.objects.create_superuser("boss", password="x"))
         self.assertContains(self.client.get(reverse("admin:catalog_order_changelist")), "https://wa.me/919876543210?text=Hi%20Asha")
 
@@ -307,3 +310,87 @@ class BrevoBackendTests(TestCase):
                 mock.patch("urllib.request.urlopen", side_effect=error), self.assertLogs("catalog.mail", "ERROR"), \
                 self.assertRaisesMessage(RuntimeError, 'HTTP 403: {"code":"permission_denied"}'):
             EmailMessage("Hi", "Body", "a@b.com", ["c@d.com"]).send()
+
+
+class CustomerAccountTests(TestCase):
+    password = "Makhana@2026!"
+
+    def setUp(self):
+        cat = Category.objects.create(name="Makhana")
+        self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
+        SiteSettings.objects.create(email="hello@tejvika.com")
+
+    def signup(self, **extra):
+        data = {"name": "Asha Rao", "email": "Asha@Example.com", "phone": "+91 98765 43210",
+                "password1": self.password, "password2": self.password, **extra}
+        return self.client.post(reverse("catalog:signup"), data)
+
+    def test_signup_logs_in_and_can_log_in_with_email_or_mobile(self):
+        self.assertRedirects(self.signup(), reverse("catalog:account"))
+        user = User.objects.get()
+        self.assertEqual((user.username, user.email, user.first_name, user.profile.phone_digits),
+                         ("asha@example.com", "asha@example.com", "Asha Rao", "9876543210"))
+        self.assertContains(self.client.get(reverse("catalog:home")), "Account")
+        self.client.post(reverse("catalog:logout"))
+        self.assertContains(self.client.get(reverse("catalog:home")), "Login")
+        for login in ["ASHA@example.com", "98765 43210", "+919876543210"]:
+            response = self.client.post(reverse("catalog:login"), {"username": login, "password": self.password})
+            self.assertRedirects(response, reverse("catalog:account"), msg_prefix=login)
+            self.client.post(reverse("catalog:logout"))
+        response = self.client.post(reverse("catalog:login"), {"username": "9876543210", "password": "wrong"})
+        self.assertContains(response, "Incorrect email/mobile number or password")
+
+    def test_signup_rejects_duplicates_mismatch_and_weak_password(self):
+        self.signup()
+        self.client.post(reverse("catalog:logout"))
+        self.assertContains(self.signup(phone="9000000000"), "An account with this email already exists")
+        self.assertContains(self.signup(email="other@example.com"), "An account with this mobile number already exists")
+        self.assertContains(self.signup(email="x@example.com", phone="9000000001", password2="nope"), "don&#x27;t match")
+        response = self.signup(email="y@example.com", phone="9000000002", password1="12345678", password2="12345678")
+        self.assertContains(response, "too common")
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_account_page_needs_login(self):
+        self.assertRedirects(self.client.get(reverse("catalog:account")), reverse("catalog:login") + "?next=/account/")
+
+    def test_checkout_is_prefilled_and_order_shows_in_account(self):
+        self.signup()
+        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
+        response = self.client.get(reverse("catalog:checkout"))
+        self.assertContains(response, 'value="Asha Rao"')
+        self.assertContains(response, 'value="asha@example.com"')
+        self.client.post(reverse("catalog:checkout"), {"name": "Asha Rao", "phone": "9876543210", "address": "1 MG Road",
+                                                       "city": "Hyderabad", "pincode": "500001"})
+        order = Order.objects.get()
+        self.assertEqual(order.user, User.objects.get())
+        response = self.client.get(reverse("catalog:account"))
+        self.assertContains(response, order.number)
+        self.assertContains(response, "2 × Roasted Makhana – Peri Peri Flavor")
+        self.assertContains(response, "1 MG Road")  # address saved to the profile for next time
+
+    def test_guest_checkout_still_works_and_other_customers_orders_are_private(self):
+        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]))
+        self.client.post(reverse("catalog:checkout"), {"name": "Guest", "phone": "9876500000", "address": "x",
+                                                       "city": "Hyd", "pincode": "500001"})
+        self.assertIsNone(Order.objects.get().user)
+        self.signup()
+        self.assertNotContains(self.client.get(reverse("catalog:account")), Order.objects.get().number)
+
+    def test_signup_next_is_kept_but_external_redirects_are_blocked(self):
+        self.assertRedirects(self.signup(next="/checkout/"), "/checkout/", fetch_redirect_response=False)
+        self.client.post(reverse("catalog:logout"))
+        response = self.signup(email="b@example.com", phone="9000000003", next="https://evil.example.com/")
+        self.assertRedirects(response, reverse("catalog:account"))
+
+    def test_staff_can_still_log_in_to_admin_with_username(self):
+        User.objects.create_superuser("admin", password="x-Strong-Pass-1")
+        response = self.client.post(reverse("admin:login"), {"username": "admin", "password": "x-Strong-Pass-1", "next": "/admin/"})
+        self.assertRedirects(response, "/admin/")
+        self.client.post(reverse("catalog:logout"))
+        self.signup()
+        self.assertNotEqual(self.client.get(reverse("admin:index")).status_code, 200)  # customers can't open the admin
+        self.client.force_login(User.objects.get(username="admin"))
+        response = self.client.get(reverse("admin:auth_user_changelist"))
+        self.assertContains(response, "+91 98765 43210")
+        self.assertContains(self.client.get(reverse("admin:auth_user_change", args=[User.objects.get(username="asha@example.com").pk])),
+                            "Customer details")
