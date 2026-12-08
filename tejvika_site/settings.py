@@ -150,6 +150,14 @@ MEDIA_ROOT = DATA_DIR / 'media'
 if os.environ.get("CLOUDINARY_URL"):
     STORAGES["default"] = {"BACKEND": "catalog.storage.CloudinaryMediaStorage"}
 
+# Print warnings and errors (including 500 tracebacks) to the console, so they show in the host's logs.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+}
+
 if not DEBUG:
     # Render terminates HTTPS in front of the app.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
