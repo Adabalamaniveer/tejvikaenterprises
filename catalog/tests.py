@@ -238,7 +238,7 @@ class OrderAlertTests(TestCase):
         import os
         from unittest import mock
 
-        env = {"TELEGRAM_BOT_TOKEN": "bot:tok", "TELEGRAM_CHAT_IDS": "111, 222", "GOOGLE_SHEET_URL": "https://script.google.com/x/exec",
+        env = {"TELEGRAM_BOT_TOKEN": " botbot:tok\n", "TELEGRAM_CHAT_IDS": "111, 222", "GOOGLE_SHEET_URL": "https://script.google.com/x/exec",
                "GOOGLE_SHEET_SECRET": "s3cret"}
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = b"ok"
@@ -293,3 +293,17 @@ class BrevoBackendTests(TestCase):
         self.assertEqual(json.loads(request.data), {
             "sender": {"email": "orders@tejvika.com", "name": "Tejvika"}, "to": [{"email": "a@example.com"}],
             "subject": "Hi", "textContent": "Body", "replyTo": {"email": "b@example.com"}})
+
+    def test_rejection_reason_is_kept(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        from django.core.mail import EmailMessage
+        from django.test import override_settings
+
+        error = urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(b'{"code":"permission_denied"}'))
+        with override_settings(EMAIL_BACKEND="catalog.mail.BrevoEmailBackend", BREVO_API_KEY="key"), \
+                mock.patch("urllib.request.urlopen", side_effect=error), self.assertLogs("catalog.mail", "ERROR"), \
+                self.assertRaisesMessage(RuntimeError, 'HTTP 403: {"code":"permission_denied"}'):
+            EmailMessage("Hi", "Body", "a@b.com", ["c@d.com"]).send()

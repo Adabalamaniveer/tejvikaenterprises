@@ -44,9 +44,10 @@ class BrevoEmailBackend(BaseEmailBackend):
                 sent += 1
             except urllib.error.HTTPError as error:
                 # Brevo explains the problem in the response body (bad key, unverified sender, blocked IP...).
-                logger.error("Brevo rejected email to %s: HTTP %s %s", message.to, error.code, error.read().decode(errors="replace"))
+                reason = f"HTTP {error.code}: {error.read().decode(errors='replace')}"
+                logger.error("Brevo rejected email to %s: %s", message.to, reason)
                 if not self.fail_silently:
-                    raise
+                    raise RuntimeError(f"Brevo rejected the email – {reason}") from error
             except Exception:
                 logger.exception("Brevo could not send email to %s", message.to)
                 if not self.fail_silently:

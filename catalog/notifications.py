@@ -115,9 +115,15 @@ def post_json(url, payload, headers=None):
         return response.read().decode(errors="replace")
 
 
+def telegram_token():
+    """The bot token from @BotFather, forgiving stray spaces/quotes or a pasted "bot" prefix."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip().strip("\"'")
+    return token.removeprefix("bot")
+
+
 def telegram_jobs(alert):
     """One message per chat in TELEGRAM_CHAT_IDS (comma-separated), sent by the shop's Telegram bot."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    token = telegram_token()
     chat_ids = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_IDS", "").split(",") if c.strip()]
     if not token:
         return []
@@ -198,7 +204,7 @@ def test_alert_channels(site):
             results.append((channel, False, f"{type(error).__name__}: {error}"[:300]))
 
     text = f"✅ Test alert from the {site.company_name} website – order alerts are working."
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    token = telegram_token()
     chat_ids = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_IDS", "").split(",") if c.strip()]
     if not token:
         results.append(("Telegram", None, "not set up – TELEGRAM_BOT_TOKEN is missing in Render"))
