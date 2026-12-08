@@ -31,7 +31,7 @@ def order_summary(order):
     lines = [f"{item.quantity} × {item.product_name}{f' ({item.net_weight})' if item.net_weight else ''} = {rupees(item.line_total)}"
              for item in order.items.all()]
     lines.append(f"Delivery: {rupees(order.delivery_charge) if order.delivery_charge else 'Free'}")
-    lines.append(f"Total: {rupees(order.total)} ({order.payment_method})")
+    lines.append(f"Total: {rupees(order.total)} ({order.get_payment_status_display()})")
     return "\n".join(lines)
 
 
@@ -165,7 +165,7 @@ def sheet_fields(order):
         "Discount": 0,
         "Total Amount": float(order.total),
         "Payment Method": order.payment_method,
-        "Payment Status": "Unpaid",
+        "Payment Status": "Paid" if order.payment_status == order.Payment.PAID else "Unpaid",
         "Order Status": "New",
         "Notes": order.notes,
     }

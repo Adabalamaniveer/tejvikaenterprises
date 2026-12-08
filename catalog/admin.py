@@ -161,13 +161,15 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ["number", "name", "phone", "whatsapp_customer", "city", "total", "status", "created_at"]
+    list_display = ["number", "name", "phone", "whatsapp_customer", "city", "total", "payment_status", "status", "created_at"]
     list_editable = ["status"]
-    list_filter = ["status", "created_at"]
+    list_filter = ["status", "payment_status", "created_at"]
     search_fields = ["id", "name", "phone", "email", "city", "pincode"]
-    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method", "created_at", "alerts"]
+    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method",
+                       "payment_status", "razorpay_order_id", "razorpay_payment_id", "created_at", "alerts"]
     fields = ["number", "status", "user", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
-              "subtotal", "delivery_charge", "total", "payment_method", "created_at", "alerts"]
+              "subtotal", "delivery_charge", "total", "payment_method", "payment_status", "razorpay_order_id",
+              "razorpay_payment_id", "created_at", "alerts"]
     inlines = [OrderItemInline]
 
     @admin.display(description="Order no.", ordering="id")

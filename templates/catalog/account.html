@@ -15,7 +15,7 @@
           {% for item in order.items.all %}<li><span>{{ item.quantity }} × {{ item.product_name }}</span><span>₹{{ item.line_total|floatformat:"-2"|intcomma }}</span></li>{% endfor %}
         </ul>
         <p class="small muted">Deliver to: {{ order.address }}, {{ order.city }} – {{ order.pincode }}</p>
-        <div class="summary-row summary-total"><span>Total ({{ order.payment_method|lower }})</span><span>₹{{ order.total|floatformat:"-2"|intcomma }}</span></div>
+        <div class="summary-row summary-total"><span>Total ({{ order.get_payment_status_display|lower }})</span><span>₹{{ order.total|floatformat:"-2"|intcomma }}</span></div>
       </div>
     {% empty %}
       <div class="empty-state">

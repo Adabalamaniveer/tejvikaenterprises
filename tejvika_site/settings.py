@@ -118,8 +118,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-# Customer accounts: log in with email or mobile number; staff can still use their username for /admin/.
-AUTHENTICATION_BACKENDS = ["catalog.auth_backends.EmailOrPhoneBackend", "django.contrib.auth.backends.ModelBackend"]
+# Customers log in with a one-time code emailed to them (catalog/accounts.py); staff use username + password for /admin/.
 LOGIN_URL = "catalog:login"
 LOGIN_REDIRECT_URL = "catalog:account"
 LOGOUT_REDIRECT_URL = "catalog:home"

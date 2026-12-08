@@ -1,16 +1,25 @@
+import json
+import logging
+
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from . import payments
 from .accounts import details_complete, details_url, profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
 from .models import Category, Order, OrderItem, Product, SiteSettings
 from .notifications import notify_new_order
+
+logger = logging.getLogger(__name__)
 
 
 def visible_products():
@@ -110,7 +119,7 @@ def cart_remove(request, product_id):
 
 def checkout(request):
     if not request.user.is_authenticated:
-        messages.info(request, "Please log in or create an account to place your order.")
+        messages.info(request, "Please log in to place your order.")
         return redirect(f"{reverse('catalog:login')}?next={reverse('catalog:checkout')}")
     if not details_complete(request.user):
         return redirect(details_url(reverse("catalog:checkout")))
@@ -125,26 +134,112 @@ def checkout(request):
     profile = profile_for(request.user)
     initial = {"name": request.user.first_name, "email": request.user.email, "phone": profile.phone,
                "address": profile.address, "city": profile.city, "pincode": profile.pincode}
-    form = CheckoutForm(request.POST or None, initial=initial)
+    form = CheckoutForm(request.POST or None, initial=initial, online_payments=payments.enabled())
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            order = form.save(commit=False)
-            order.subtotal, order.delivery_charge, order.total = subtotal, delivery, subtotal + delivery
-            order.user = request.user
-            # Remember the delivery address for next time.
-            profile.address, profile.city, profile.pincode = order.address, order.city, order.pincode
-            profile.save()
-            order.save()
-            OrderItem.objects.bulk_create(
-                OrderItem(order=order, product=line["product"], product_name=str(line["product"]),
-                          net_weight=line["product"].net_weight, price=line["product"].price, quantity=line["quantity"])
-                for line in lines
-            )
-        notify_new_order(order, SiteSettings.load())
-        cart.clear()
-        request.session["last_order"] = order.pk
-        return redirect("catalog:order_success")
+        online = form.cleaned_data["payment"] == CheckoutForm.PAY_ONLINE
+        try:
+            with transaction.atomic():
+                order = form.save(commit=False)
+                order.subtotal, order.delivery_charge, order.total = subtotal, delivery, subtotal + delivery
+                order.user = request.user
+                if online:
+                    order.payment_method, order.payment_status = "Online (Razorpay)", Order.Payment.PENDING
+                # Remember the delivery address for next time.
+                profile.address, profile.city, profile.pincode = order.address, order.city, order.pincode
+                profile.save()
+                order.save()
+                OrderItem.objects.bulk_create(
+                    OrderItem(order=order, product=line["product"], product_name=str(line["product"]),
+                              net_weight=line["product"].net_weight, price=line["product"].price, quantity=line["quantity"])
+                    for line in lines
+                )
+                if online:
+                    order.razorpay_order_id = payments.create_order(order.total, order.number, {"order": order.number})
+                    order.save(update_fields=["razorpay_order_id"])
+        except Exception:
+            if not online:
+                raise
+            logger.exception("Could not start a Razorpay payment")
+            messages.error(request, "Online payment isn't available right now. Please try again, or choose cash on delivery.")
+        else:
+            if online:
+                request.session["paying_order"] = order.pk
+                return redirect("catalog:payment")
+            return place_order(request, order)
     return render(request, "catalog/checkout.html", {"form": form, "lines": lines, "subtotal": subtotal, "delivery": delivery, "total": subtotal + delivery})
+
+
+def place_order(request, order):
+    """The order is confirmed (cash on delivery, or paid online): send alerts, empty the cart, show the thank-you page."""
+    notify_new_order(order, SiteSettings.load())
+    Cart(request).clear()
+    request.session.pop("paying_order", None)
+    request.session["last_order"] = order.pk
+    return redirect("catalog:order_success")
+
+
+def _paying_order(request):
+    return get_object_or_404(Order.objects.prefetch_related("items"), pk=request.session.get("paying_order"),
+                             user=request.user, payment_status=Order.Payment.PENDING)
+
+
+@login_required
+def payment(request):
+    """Opens Razorpay's payment window for the order the customer just placed."""
+    order = _paying_order(request)
+    return render(request, "catalog/payment.html", {"order": order, "razorpay_key": payments.key_id(),
+                                                    "amount_paise": int(round(order.total * 100))})
+
+
+@login_required
+@require_POST
+def payment_done(request):
+    """Razorpay's checkout sends the customer here after paying; we check the signature before trusting it."""
+    order = get_object_or_404(Order, pk=request.session.get("paying_order"), user=request.user)
+    payment_id = request.POST.get("razorpay_payment_id", "")
+    genuine = (order.razorpay_order_id and request.POST.get("razorpay_order_id") == order.razorpay_order_id
+               and payments.payment_is_genuine(order.razorpay_order_id, payment_id, request.POST.get("razorpay_signature", "")))
+    if not genuine:
+        messages.error(request, "We couldn't confirm that payment. If money was taken, contact us with your order number.")
+        return redirect("catalog:payment")
+    if mark_paid(order, payment_id):
+        return place_order(request, Order.objects.get(pk=order.pk))
+    # Razorpay's webhook already confirmed it (and sent the alerts) – just finish up for the customer.
+    Cart(request).clear()
+    request.session.pop("paying_order", None)
+    request.session["last_order"] = order.pk
+    return redirect("catalog:order_success")
+
+
+@login_required
+@require_POST
+def payment_cod(request):
+    """Customer gave up on paying online and switches the order to cash on delivery."""
+    order = _paying_order(request)
+    order.payment_method, order.payment_status = "Cash on delivery", Order.Payment.COD
+    order.save(update_fields=["payment_method", "payment_status"])
+    return place_order(request, order)
+
+
+def mark_paid(order, payment_id):
+    """Mark a pending order as paid. True only for the first caller, so alerts are never sent twice."""
+    return bool(Order.objects.filter(pk=order.pk, payment_status=Order.Payment.PENDING)
+                .update(payment_status=Order.Payment.PAID, razorpay_payment_id=payment_id))
+
+
+@csrf_exempt
+@require_POST
+def razorpay_webhook(request):
+    """Razorpay calls this when a payment succeeds – covers customers who close the browser before returning."""
+    if not payments.webhook_is_genuine(request.body, request.headers.get("X-Razorpay-Signature", "")):
+        return HttpResponseBadRequest("bad signature")
+    event = json.loads(request.body)
+    if event.get("event") in ("payment.captured", "order.paid"):
+        entity = event["payload"]["payment"]["entity"]
+        order = Order.objects.filter(razorpay_order_id=entity.get("order_id")).first()
+        if order and mark_paid(order, entity["id"]):
+            notify_new_order(Order.objects.get(pk=order.pk), SiteSettings.load())
+    return HttpResponse("ok")
 
 
 def order_success(request):

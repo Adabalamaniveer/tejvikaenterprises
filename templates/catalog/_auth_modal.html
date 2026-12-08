@@ -4,23 +4,12 @@
   <div class="auth-modal-card">
     <button type="button" class="auth-modal-close" data-auth-close aria-label="Close">×</button>
     <h2 id="auth-modal-title">Welcome to {{ site.company_name }}</h2>
-    <p class="muted small">Log in or create an account to order, track your orders and check out faster.</p>
-    <div class="auth-tabs" role="tablist">
-      <button type="button" role="tab" data-auth-tab="login" class="active">Log in</button>
-      <button type="button" role="tab" data-auth-tab="signup">Create account</button>
-    </div>
-    <form method="post" action="{% url 'catalog:login' %}" class="form auth-pane" data-auth-pane="login">
+    <p class="muted small">Log in or sign up with your email – we'll send you a 6-digit code. No password needed.</p>
+    <form method="post" action="{% url 'catalog:login' %}" class="form auth-pane">
       {% csrf_token %}
       {{ popup_login_form.as_div }}
       <input type="hidden" name="next" value="">
-      <button class="btn btn-block" type="submit">Log in</button>
-      <p class="small muted">Forgot your password? {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ 'Hi, I forgot my Tejvika account password.'|urlencode:'' }}" target="_blank" rel="noopener">Message us on WhatsApp</a>{% else %}<a href="{% url 'catalog:contact' %}">Contact us</a>{% endif %} and we'll reset it.</p>
-    </form>
-    <form method="post" action="{% url 'catalog:signup' %}" class="form auth-pane" data-auth-pane="signup" hidden>
-      {% csrf_token %}
-      {{ popup_signup_form.as_div }}
-      <input type="hidden" name="next" value="">
-      <button class="btn btn-block" type="submit">Create account</button>
+      <button class="btn btn-block" type="submit">Send code</button>
     </form>
     <button type="button" class="auth-skip" data-auth-close>Continue browsing</button>
   </div>
@@ -31,30 +20,24 @@
   if (!modal) return;
   var KEY = "tejvika_auth_prompt_seen";
   function remember() { try { localStorage.setItem(KEY, "1"); } catch (e) {} }
-  function showTab(name) {
-    modal.querySelectorAll("[data-auth-tab]").forEach(function (b) { b.classList.toggle("active", b.dataset.authTab === name); });
-    modal.querySelectorAll("[data-auth-pane]").forEach(function (f) { f.hidden = f.dataset.authPane !== name; });
-  }
-  function open(tab, next) {
+  function open(next) {
     modal.querySelectorAll('input[name="next"]').forEach(function (i) { i.value = next || location.pathname + location.search; });
-    showTab(tab || "login");
     modal.hidden = false;
     document.body.classList.add("modal-open");
-    var first = modal.querySelector("[data-auth-pane]:not([hidden]) input:not([type=hidden])");
+    var first = modal.querySelector("input[type=email]");
     if (first) first.focus();
   }
   function close() { modal.hidden = true; document.body.classList.remove("modal-open"); remember(); }
-  modal.querySelectorAll("[data-auth-tab]").forEach(function (b) { b.addEventListener("click", function () { showTab(b.dataset.authTab); }); });
   modal.querySelectorAll("[data-auth-close]").forEach(function (b) { b.addEventListener("click", close); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !modal.hidden) close(); });
   document.querySelectorAll("[data-auth-open]").forEach(function (el) {
-    el.addEventListener("click", function (e) { e.preventDefault(); open(el.dataset.authOpen, el.dataset.next); });
+    el.addEventListener("click", function (e) { e.preventDefault(); open(el.dataset.next); });
   });
   modal.querySelectorAll("form").forEach(function (f) { f.addEventListener("submit", remember); });
   var seen = "1";
   try { seen = localStorage.getItem(KEY); } catch (e) {}
   // Pop up once on a visitor's first visit (not on the log-in / sign-up pages themselves).
-  if (!seen && location.pathname.indexOf("/account/") !== 0) setTimeout(function () { open("login"); }, 1200);
+  if (!seen && location.pathname.indexOf("/account/") !== 0) setTimeout(function () { open(); }, 1200);
 })();
 </script>
 {% endif %}

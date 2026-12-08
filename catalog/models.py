@@ -201,6 +201,22 @@ class CustomerProfile(models.Model):
         super().save(*args, **kwargs)
 
 
+class LoginCode(models.Model):
+    """A one-time 6-digit code emailed to a customer to log in (only a hash of the code is stored)."""
+
+    email = models.EmailField(db_index=True)
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Login code for {self.email}"
+
+
 class Order(models.Model):
     class Status(models.TextChoices):
         NEW = "new", "New"
@@ -221,7 +237,15 @@ class Order(models.Model):
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_charge = models.DecimalField(max_digits=7, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=10, decimal_places=2)
+    class Payment(models.TextChoices):
+        COD = "cod", "Cash on delivery"
+        PENDING = "pending", "Awaiting online payment"
+        PAID = "paid", "Paid online"
+
     payment_method = models.CharField(max_length=30, default="Cash on delivery")
+    payment_status = models.CharField(max_length=10, choices=Payment.choices, default=Payment.COD)
+    razorpay_order_id = models.CharField(max_length=40, blank=True, db_index=True)
+    razorpay_payment_id = models.CharField(max_length=40, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.NEW)
     alert_log = models.TextField("order alerts", blank=True, help_text="What happened when Telegram, Google Sheet, email and WhatsApp alerts were sent.")
     created_at = models.DateTimeField(auto_now_add=True)

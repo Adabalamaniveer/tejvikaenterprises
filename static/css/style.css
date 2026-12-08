@@ -152,6 +152,12 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; color: var(--maroon); }
 .form input, .form select, .form textarea { width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--line); font: inherit; background: #fffdf8; }
 .form input:focus, .form select:focus, .form textarea:focus { outline: 2px solid var(--green); border-color: transparent; }
 .form .errorlist { color: var(--orange); margin: 4px 0 0; padding: 0; list-style: none; font-size: .85rem; }
+.form fieldset { border: 0; padding: 0; margin: 0; }
+.form legend { font-weight: 600; font-size: .9rem; margin-bottom: 6px; padding: 0; }
+.form input[type=radio] { width: auto; margin: 0; accent-color: var(--green); }
+.form #id_payment { display: grid; gap: 8px; }
+.form #id_payment label { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fffdf8; font-weight: 500; cursor: pointer; }
+.form #id_payment label:has(input:checked) { border-color: var(--green); background: #f3f8ec; box-shadow: 0 0 0 1px var(--green); }
 .form .helptext { font-size: .8rem; color: var(--muted); }
 .form button { justify-self: start; }
 .contact-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 32px; align-items: start; }
@@ -207,6 +213,9 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; color: var(--maroon); }
 .auth-card { width: min(440px, 100%); }
 .auth-card h1 { font-family: "Playfair Display", serif; font-size: 2rem; margin: 0; }
 .auth-card .muted { margin: 0; }
+.auth-stack { display: grid; gap: 14px; }
+.auth-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .9rem; }
+.link-button { border: 0; background: none; padding: 0; font: inherit; color: var(--green-dark); text-decoration: underline; cursor: pointer; }
 .auth-switch { text-align: center; margin: 4px 0 0; font-size: .92rem; }
 .account-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .order-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; display: grid; gap: 10px; }

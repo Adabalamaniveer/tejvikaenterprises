@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Pay for your order – Tejvika{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container auth-wrap">
+    <div class="form auth-card">
+      <h1>Complete payment</h1>
+      <p class="muted">Order <strong>{{ order.number }}</strong> · <strong>₹{{ order.total|floatformat:"-2"|intcomma }}</strong>. The secure Razorpay window opens automatically – pay by UPI, card, net banking or wallet.</p>
+      <button type="button" class="btn btn-block" id="pay-button">Pay ₹{{ order.total|floatformat:"-2"|intcomma }}</button>
+      <form method="post" action="{% url 'catalog:payment_cod' %}">{% csrf_token %}
+        <button type="submit" class="btn btn-outline btn-block">Pay cash on delivery instead</button>
+      </form>
+      <p class="small muted center">Having trouble? <a href="{% url 'catalog:contact' %}">Contact us</a> with your order number.</p>
+    </div>
+  </div>
+</section>
+<form method="post" action="{% url 'catalog:payment_done' %}" id="payment-done" hidden>{% csrf_token %}
+  <input type="hidden" name="razorpay_payment_id"><input type="hidden" name="razorpay_order_id"><input type="hidden" name="razorpay_signature">
+</form>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+  var done = document.getElementById("payment-done");
+  var options = {
+    key: "{{ razorpay_key|escapejs }}",
+    order_id: "{{ order.razorpay_order_id|escapejs }}",
+    amount: {{ amount_paise }},
+    currency: "INR",
+    name: "{{ site.company_name|escapejs }}",
+    description: "Order {{ order.number|escapejs }}",
+    prefill: { name: "{{ order.name|escapejs }}", email: "{{ order.email|escapejs }}", contact: "{{ order.phone|escapejs }}" },
+    theme: { color: "#5f8f32" },
+    handler: function (response) {
+      done.razorpay_payment_id.value = response.razorpay_payment_id;
+      done.razorpay_order_id.value = response.razorpay_order_id;
+      done.razorpay_signature.value = response.razorpay_signature;
+      done.submit();
+    }
+  };
+  function pay() {
+    if (!window.Razorpay) { alert("The payment window couldn't load. Please check your connection and try again."); return; }
+    new Razorpay(options).open();
+  }
+  document.getElementById("pay-button").addEventListener("click", pay);
+  window.addEventListener("load", pay);
+})();
+</script>
+{% endblock %}

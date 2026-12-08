@@ -1,8 +1,13 @@
+import re
+from datetime import timedelta
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import Category, CustomerProfile, Enquiry, Order, Product, SiteSettings
+from .accounts import check_login_code
+from .models import Category, CustomerProfile, Enquiry, LoginCode, Order, Product, SiteSettings
 
 
 def setUpModule():
@@ -100,7 +105,7 @@ class CartAndCheckoutTests(TestCase):
     def test_checkout_creates_order_and_clears_cart(self):
         self.add(self.makhana, 2)
         response = self.client.post(reverse("catalog:checkout"), {
-            "name": "Asha", "phone": "98765 43210", "address": "1 MG Road", "city": "Hyderabad", "pincode": "500001"})
+            "name": "Asha", "phone": "98765 43210", "address": "1 MG Road", "city": "Hyderabad", "pincode": "500001", "payment": "cod"})
         self.assertRedirects(response, reverse("catalog:order_success"))
         order = Order.objects.get()
         self.assertEqual((order.subtotal, order.delivery_charge, order.total), (198, 40, 238))
@@ -111,7 +116,7 @@ class CartAndCheckoutTests(TestCase):
     def test_checkout_validates_pincode(self):
         self.add(self.makhana)
         response = self.client.post(reverse("catalog:checkout"), {
-            "name": "Asha", "phone": "9876543210", "address": "x", "city": "Hyd", "pincode": "12"})
+            "name": "Asha", "phone": "9876543210", "address": "x", "city": "Hyd", "pincode": "12", "payment": "cod"})
         self.assertContains(response, "6-digit pincode")
         self.assertFalse(Order.objects.exists())
 
@@ -201,7 +206,8 @@ class OrderAlertTests(TestCase):
 
     def place_order(self, **extra):
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
-        data = {"name": "Asha", "phone": "98765 43210", "address": "1 MG Road", "city": "Hyderabad", "pincode": "500001", **extra}
+        data = {"name": "Asha", "phone": "98765 43210", "address": "1 MG Road", "city": "Hyderabad", "pincode": "500001",
+                "payment": "cod", **extra}
         return self.client.post(reverse("catalog:checkout"), data, follow=True)
 
     def test_shop_and_customer_are_emailed(self):
@@ -345,92 +351,127 @@ class BrevoBackendTests(TestCase):
 
 
 class CustomerAccountTests(TestCase):
-    password = "Makhana@2026!"
+    """Customers log in with a 6-digit code emailed to them – no passwords."""
 
     def setUp(self):
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
         SiteSettings.objects.create(email="hello@tejvika.com")
 
-    def signup(self, **extra):
-        data = {"name": "Asha Rao", "email": "Asha@Example.com", "phone": "+91 98765 43210",
-                "password1": self.password, "password2": self.password, **extra}
-        return self.client.post(reverse("catalog:signup"), data)
+    def request_code(self, email="Asha@Example.com", next_url=""):
+        from django.core import mail
+
+        response = self.client.post(reverse("catalog:login"), {"email": email, "next": next_url})
+        self.code = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1) if mail.outbox else None
+        return response
+
+    def enter_code(self, code=None, next_url=""):
+        return self.client.post(reverse("catalog:login_verify"), {"code": code or self.code, "next": next_url})
 
     def complete_details(self, next_url, phone="+91 98765 43210"):
         return self.client.post(reverse("catalog:account_details"), {
             "name": "Asha Rao", "phone": phone, "address": "1 MG Road", "city": "Hyderabad",
             "pincode": "500001", "next": next_url, "welcome": "1"})
 
-    def test_signup_logs_in_and_can_log_in_with_email_or_mobile(self):
+    def test_new_customer_logs_in_with_emailed_code_then_adds_details(self):
+        from django.core import mail
+
+        self.assertRedirects(self.request_code(), reverse("catalog:login_verify") + "?next=")
+        self.assertEqual(mail.outbox[0].to, ["asha@example.com"])
+        self.assertIn(self.code, mail.outbox[0].subject)
+        self.assertContains(self.client.get(reverse("catalog:login_verify")), "asha@example.com")
+        wrong = "000000" if self.code != "000000" else "111111"
+        self.assertContains(self.enter_code(wrong), "That code is wrong or has expired")
         details = reverse("catalog:account_details") + "?next=%2Faccount%2F&welcome=1"
-        self.assertRedirects(self.signup(), details)
+        self.assertRedirects(self.enter_code(), details)
+        user = User.objects.get()
+        self.assertEqual((user.username, user.email, user.has_usable_password()), ("asha@example.com", "asha@example.com", False))
         self.assertContains(self.client.get(details), "Complete your details")
-        self.assertContains(self.client.post(details, {"name": "Asha Rao", "phone": "9876543210", "address": "", "city": "",
+        self.assertContains(self.client.post(details, {"name": "", "phone": "9876543210", "address": "", "city": "",
                                                        "pincode": "12", "welcome": "1"}), "6-digit pincode")
         self.assertRedirects(self.complete_details("/account/"), reverse("catalog:account"))
-        user = User.objects.get()
-        self.assertEqual((user.username, user.email, user.first_name, user.profile.phone_digits),
-                         ("asha@example.com", "asha@example.com", "Asha Rao", "9876543210"))
         self.assertContains(self.client.get(reverse("catalog:home")), "Account")
+        # Returning customer: straight to their account.
         self.client.post(reverse("catalog:logout"))
         self.assertContains(self.client.get(reverse("catalog:home")), "Login")
-        for login in ["ASHA@example.com", "98765 43210", "+919876543210"]:
-            response = self.client.post(reverse("catalog:login"), {"username": login, "password": self.password})
-            self.assertRedirects(response, reverse("catalog:account"), msg_prefix=login)
-            self.client.post(reverse("catalog:logout"))
-        response = self.client.post(reverse("catalog:login"), {"username": "9876543210", "password": "wrong"})
-        self.assertContains(response, "Incorrect email/mobile number or password")
-
-    def test_signup_rejects_duplicates_mismatch_and_weak_password(self):
-        self.signup()
-        self.client.post(reverse("catalog:logout"))
-        self.assertContains(self.signup(phone="9000000000"), "An account with this email already exists")
-        self.assertContains(self.signup(email="other@example.com"), "An account with this mobile number already exists")
-        self.assertContains(self.signup(email="x@example.com", phone="9000000001", password2="nope"), "don&#x27;t match")
-        response = self.signup(email="y@example.com", phone="9000000002", password1="12345678", password2="12345678")
-        self.assertContains(response, "too common")
+        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=2))  # past the resend wait
+        self.request_code("asha@example.com")
+        self.assertRedirects(self.enter_code(), reverse("catalog:account"))
         self.assertEqual(User.objects.count(), 1)
 
-    def test_account_page_needs_login(self):
-        self.assertRedirects(self.client.get(reverse("catalog:account")), reverse("catalog:login") + "?next=/account/")
+    def test_code_rules(self):
+        from django.core import mail
 
-    def test_checkout_is_prefilled_and_order_shows_in_account(self):
-        self.signup()
-        self.complete_details("")
+        self.request_code()
+        first = self.code
+        self.assertContains(self.request_code(), "please wait a few seconds")  # resend too soon
+        self.assertEqual(len(mail.outbox), 1)
+        # Expired codes don't work.
+        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=11))
+        self.assertContains(self.enter_code(first), "wrong or has expired")
+        # A fresh code is locked after 5 wrong guesses, even if the right one comes next.
+        self.request_code()
+        wrong = "000000" if self.code != "000000" else "111111"
+        for _ in range(5):
+            self.enter_code(wrong)
+        self.assertContains(self.enter_code(), "wrong or has expired")
+        # A new code cancels the previous one, and each code works only once.
+        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=2))
+        self.request_code()
+        older = self.code
+        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=2))
+        self.request_code()
+        self.assertFalse(check_login_code("asha@example.com", older))
+        self.assertTrue(check_login_code("asha@example.com", self.code))
+        self.assertFalse(check_login_code("asha@example.com", self.code))
+        # At most 5 codes per hour per email.
+        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=5))
+        LoginCode.objects.bulk_create(LoginCode(email="asha@example.com", code_hash="x") for _ in range(5))
+        self.assertContains(self.request_code(), "Too many codes requested")
+
+    def test_email_failure_shows_a_message(self):
+        from unittest import mock
+
+        with mock.patch("catalog.accounts.EmailMessage.send", side_effect=OSError("down")), self.assertLogs("catalog.accounts", "ERROR"):
+            response = self.client.post(reverse("catalog:login"), {"email": "asha@example.com"})
+        self.assertContains(response, "couldn&#x27;t send the code")
+        self.assertFalse(LoginCode.objects.exists())
+
+    def test_existing_customer_with_password_account_uses_the_same_account(self):
+        user = log_in_customer(self.client, email="asha@example.com")
+        self.client.post(reverse("catalog:logout"))
+        self.request_code("ASHA@example.com")
+        self.assertRedirects(self.enter_code(), reverse("catalog:account"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+
+    def test_account_page_needs_login_and_old_signup_link_redirects(self):
+        self.assertRedirects(self.client.get(reverse("catalog:account")), reverse("catalog:login") + "?next=/account/")
+        self.assertRedirects(self.client.get("/account/signup/?next=/checkout/"), reverse("catalog:login") + "?next=/checkout/")
+
+    def test_checkout_needs_login_then_details_and_orders_are_private(self):
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
-        response = self.client.get(reverse("catalog:checkout"))
+        self.assertRedirects(self.client.get(reverse("catalog:checkout")), reverse("catalog:login") + "?next=/checkout/")
+        self.assertContains(self.client.get(reverse("catalog:cart")), 'data-auth-open="login" data-next="/checkout/"')
+        self.request_code(next_url="/checkout/")
+        self.assertRedirects(self.enter_code(next_url="/checkout/"), reverse("catalog:account_details") + "?next=%2Fcheckout%2F&welcome=1")
+        self.assertRedirects(self.complete_details("/checkout/"), "/checkout/")
+        response = self.client.get(reverse("catalog:checkout"))  # cart kept through login; details prefilled
         self.assertContains(response, 'value="Asha Rao"')
         self.assertContains(response, 'value="asha@example.com"')
         self.client.post(reverse("catalog:checkout"), {"name": "Asha Rao", "phone": "9876543210", "address": "1 MG Road",
-                                                       "city": "Hyderabad", "pincode": "500001"})
+                                                       "city": "Hyderabad", "pincode": "500001", "payment": "cod"})
         order = Order.objects.get()
-        self.assertEqual(order.user, User.objects.get())
+        self.assertEqual((order.user.email, order.payment_status), ("asha@example.com", "cod"))
         response = self.client.get(reverse("catalog:account"))
         self.assertContains(response, order.number)
         self.assertContains(response, "2 × Roasted Makhana – Peri Peri Flavor")
-        self.assertContains(response, "Deliver to: 1 MG Road")
-        response = self.client.get(reverse("catalog:account_details"))
-        self.assertContains(response, "Account details")
-        self.assertContains(response, "1 MG Road")
-        self.assertContains(response, "✏️ Edit")
-        self.assertNotContains(response, 'name="address"')  # read-only until Edit is clicked
+        details = self.client.get(reverse("catalog:account_details"))
+        self.assertContains(details, "✏️ Edit")
+        self.assertNotContains(details, 'name="address"')  # read-only until Edit is clicked
         self.assertContains(self.client.get(reverse("catalog:account_details") + "?edit=1"), 'name="address"')
-
-    def test_checkout_needs_login_then_details_and_orders_are_private(self):
-        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]))
-        self.assertRedirects(self.client.get(reverse("catalog:checkout")), reverse("catalog:login") + "?next=/checkout/")
-        self.assertContains(self.client.get(reverse("catalog:cart")), 'data-auth-open="login" data-next="/checkout/"')
-        # Logging in without saved details goes to "Complete your details", then on to checkout (cart is kept).
-        user = User.objects.create_user("new@example.com", "new@example.com", self.password, first_name="New")
-        response = self.client.post(reverse("catalog:login"), {"username": "new@example.com", "password": self.password, "next": "/checkout/"})
-        self.assertRedirects(response, reverse("catalog:account_details") + "?next=%2Fcheckout%2F&welcome=1")
-        self.assertRedirects(self.complete_details("/checkout/", phone="9000000004"), "/checkout/")
-        self.client.post(reverse("catalog:checkout"), {"name": "New", "phone": "9876543210", "address": "x", "city": "Hyd", "pincode": "500001"})
-        self.assertEqual(Order.objects.get().user, user)
         self.client.post(reverse("catalog:logout"))
-        self.signup(phone="9000000005")
-        self.assertNotContains(self.client.get(reverse("catalog:account")), Order.objects.get().number)
+        log_in_customer(self.client, email="other@example.com", phone="9000000005")
+        self.assertNotContains(self.client.get(reverse("catalog:account")), order.number)
 
     def test_home_slideshow_has_every_product_with_a_photo(self):
         cat = self.makhana.category
@@ -443,27 +484,161 @@ class CustomerAccountTests(TestCase):
         self.assertNotContains(response, "Show No Photo Bar")
 
     def test_popup_shown_only_to_visitors(self):
-        self.assertContains(self.client.get(reverse("catalog:home")), 'id="auth-modal"')
-        self.signup()
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, 'id="auth-modal"')
+        self.assertContains(response, 'name="email"')
+        log_in_customer(self.client)
         self.assertNotContains(self.client.get(reverse("catalog:home")), 'id="auth-modal"')
 
-    def test_signup_next_is_kept_but_external_redirects_are_blocked(self):
-        details = reverse("catalog:account_details")
-        self.assertRedirects(self.signup(next="/checkout/"), details + "?next=%2Fcheckout%2F&welcome=1")
-        self.client.post(reverse("catalog:logout"))
-        response = self.signup(email="b@example.com", phone="9000000003", next="https://evil.example.com/")
-        self.assertRedirects(response, details + "?next=%2Faccount%2F&welcome=1")
-        self.assertRedirects(self.complete_details("https://evil.example.com/", phone="9000000003"), details, fetch_redirect_response=False)
+    def test_external_next_links_are_ignored(self):
+        self.request_code(next_url="https://evil.example.com/")
+        self.assertRedirects(self.enter_code(next_url="https://evil.example.com/"),
+                             reverse("catalog:account_details") + "?next=%2Faccount%2F&welcome=1")
+        self.assertRedirects(self.complete_details("https://evil.example.com/"), reverse("catalog:account_details"),
+                             fetch_redirect_response=False)
 
-    def test_staff_can_still_log_in_to_admin_with_username(self):
+    def test_staff_still_use_password_for_admin_and_customers_cant_open_it(self):
         User.objects.create_superuser("admin", password="x-Strong-Pass-1")
         response = self.client.post(reverse("admin:login"), {"username": "admin", "password": "x-Strong-Pass-1", "next": "/admin/"})
         self.assertRedirects(response, "/admin/")
         self.client.post(reverse("catalog:logout"))
-        self.signup()
-        self.assertNotEqual(self.client.get(reverse("admin:index")).status_code, 200)  # customers can't open the admin
+        customer = log_in_customer(self.client, phone="+91 98765 43210")
+        self.assertNotEqual(self.client.get(reverse("admin:index")).status_code, 200)
         self.client.force_login(User.objects.get(username="admin"))
-        response = self.client.get(reverse("admin:auth_user_changelist"))
-        self.assertContains(response, "+91 98765 43210")
-        self.assertContains(self.client.get(reverse("admin:auth_user_change", args=[User.objects.get(username="asha@example.com").pk])),
-                            "Customer details")
+        self.assertContains(self.client.get(reverse("admin:auth_user_changelist")), "+91 98765 43210")
+        self.assertContains(self.client.get(reverse("admin:auth_user_change", args=[customer.pk])), "Customer details")
+
+
+class PaymentTests(TestCase):
+    """Razorpay online payments and cash on delivery."""
+
+    def setUp(self):
+        import os
+        from unittest import mock
+
+        env = mock.patch.dict(os.environ, {"RAZORPAY_KEY_ID": "rzp_test_abc", "RAZORPAY_KEY_SECRET": "sekret",
+                                           "RAZORPAY_WEBHOOK_SECRET": "hooksecret"})
+        env.start()
+        self.addCleanup(env.stop)
+        cat = Category.objects.create(name="Makhana")
+        self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", price=99, net_weight="80g")
+        SiteSettings.objects.create(email="hello@tejvika.com")
+        self.customer = log_in_customer(self.client)
+        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
+
+    def checkout(self, payment="online", razorpay_reply=b'{"id": "order_TEST123"}'):
+        from unittest import mock
+
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = razorpay_reply
+        data = {"name": "Asha", "phone": "9876543210", "email": "asha@example.com", "address": "1 MG Road",
+                "city": "Hyderabad", "pincode": "500001", "payment": payment}
+        with mock.patch("urllib.request.urlopen", return_value=reply) as urlopen:
+            response = self.client.post(reverse("catalog:checkout"), data)
+        self.razorpay_calls = urlopen.call_args_list
+        return response
+
+    def sign(self, message, secret="sekret"):
+        import hashlib
+        import hmac
+
+        return hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
+
+    def pay(self, signature=None):
+        return self.client.post(reverse("catalog:payment_done"), {
+            "razorpay_order_id": "order_TEST123", "razorpay_payment_id": "pay_ABC",
+            "razorpay_signature": signature or self.sign("order_TEST123|pay_ABC")})
+
+    def webhook(self, signature=None, event="payment.captured"):
+        import json
+
+        body = json.dumps({"event": event, "payload": {"payment": {"entity": {"id": "pay_ABC", "order_id": "order_TEST123"}}}})
+        return self.client.post(reverse("catalog:razorpay_webhook"), body, content_type="application/json",
+                                HTTP_X_RAZORPAY_SIGNATURE=signature or self.sign(body, "hooksecret"))
+
+    def test_checkout_offers_both_and_online_opens_razorpay(self):
+        import base64
+        import json
+
+        from django.core import mail
+
+        page = self.client.get(reverse("catalog:checkout"))
+        self.assertContains(page, "Pay online – UPI, cards, net banking")
+        self.assertContains(page, "Cash on delivery")
+        self.assertRedirects(self.checkout(), reverse("catalog:payment"))
+        request = self.razorpay_calls[0].args[0]
+        self.assertEqual(request.full_url, "https://api.razorpay.com/v1/orders")
+        self.assertEqual(request.headers["Authorization"], "Basic " + base64.b64encode(b"rzp_test_abc:sekret").decode())
+        self.assertEqual(json.loads(request.data)["amount"], 19800)
+        order = Order.objects.get()
+        self.assertEqual((order.payment_status, order.razorpay_order_id), ("pending", "order_TEST123"))
+        self.assertEqual(mail.outbox, [])  # no alerts until it's paid
+        self.assertEqual(self.client.session["cart"], {str(self.makhana.pk): 2})  # cart kept until paid
+        self.assertNotContains(self.client.get(reverse("catalog:account")), order.number)  # unpaid attempts are hidden
+        page = self.client.get(reverse("catalog:payment"))
+        self.assertContains(page, "checkout.razorpay.com/v1/checkout.js")
+        self.assertContains(page, '"rzp_test_abc"')
+        self.assertContains(page, '"order_TEST123"')
+        self.assertContains(page, "amount: 19800")
+
+    def test_genuine_payment_confirms_order_and_sends_alerts_once(self):
+        from django.core import mail
+
+        self.checkout()
+        self.assertRedirects(self.pay(signature="forged"), reverse("catalog:payment"))
+        self.assertEqual(Order.objects.get().payment_status, "pending")
+        self.assertRedirects(self.pay(), reverse("catalog:order_success"))
+        order = Order.objects.get()
+        self.assertEqual((order.payment_status, order.razorpay_payment_id), ("paid", "pay_ABC"))
+        self.assertEqual(len(mail.outbox), 2)  # shop + customer
+        self.assertIn("Paid online", mail.outbox[0].body)
+        self.assertFalse(self.client.session.get("cart"))
+        self.assertContains(self.client.get(reverse("catalog:order_success")), "Your payment was successful")
+        self.assertContains(self.client.get(reverse("catalog:account")), "paid online")
+        self.webhook()  # Razorpay's webhook arriving afterwards doesn't send alerts again
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_webhook_confirms_payment_if_customer_closes_the_browser(self):
+        from django.core import mail
+
+        self.checkout()
+        self.assertEqual(self.webhook(signature="forged").status_code, 400)
+        self.assertEqual(Order.objects.get().payment_status, "pending")
+        self.assertEqual(self.webhook().status_code, 200)
+        self.assertEqual(Order.objects.get().payment_status, "paid")
+        self.assertEqual(len(mail.outbox), 2)
+        # If the browser does come back afterwards, the customer still gets the thank-you page, without repeat alerts.
+        self.assertRedirects(self.pay(), reverse("catalog:order_success"))
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_switch_to_cash_on_delivery_and_plain_cod(self):
+        from django.core import mail
+
+        self.checkout()
+        self.assertRedirects(self.client.post(reverse("catalog:payment_cod")), reverse("catalog:order_success"))
+        order = Order.objects.get()
+        self.assertEqual((order.payment_status, order.payment_method), ("cod", "Cash on delivery"))
+        self.assertEqual(len(mail.outbox), 2)
+        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]))
+        self.assertRedirects(self.checkout(payment="cod"), reverse("catalog:order_success"))
+        self.assertEqual(self.razorpay_calls, [])  # COD never contacts Razorpay
+        self.assertEqual(Order.objects.filter(payment_status="cod").count(), 2)
+
+    def test_razorpay_down_keeps_cart_and_creates_no_order(self):
+        from unittest import mock
+
+        with mock.patch("catalog.payments.create_order", side_effect=OSError("down")), self.assertLogs("catalog.views", "ERROR"):
+            response = self.client.post(reverse("catalog:checkout"), {"name": "Asha", "phone": "9876543210", "address": "x",
+                                                                      "city": "Hyd", "pincode": "500001", "payment": "online"})
+        self.assertContains(response, "Online payment isn&#x27;t available right now")
+        self.assertFalse(Order.objects.exists())
+
+    def test_without_keys_only_cash_on_delivery_is_offered(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"RAZORPAY_KEY_ID": "", "RAZORPAY_KEY_SECRET": ""}):
+            page = self.client.get(reverse("catalog:checkout"))
+            self.assertNotContains(page, "Pay online")
+            self.assertEqual(self.checkout(payment="online").status_code, 200)  # not a valid choice now
+        self.assertFalse(Order.objects.exists())

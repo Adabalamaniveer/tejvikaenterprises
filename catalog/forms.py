@@ -17,6 +17,18 @@ class EnquiryForm(forms.ModelForm):
 
 
 class CheckoutForm(forms.ModelForm):
+    PAY_ONLINE, PAY_COD = "online", "cod"
+    payment = forms.ChoiceField(label="Payment", widget=forms.RadioSelect, choices=[
+        (PAY_ONLINE, "Pay online – UPI, cards, net banking (Razorpay)"),
+        (PAY_COD, "Cash on delivery"),
+    ])
+
+    def __init__(self, *args, online_payments=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not online_payments:
+            self.fields["payment"].choices = [c for c in self.fields["payment"].choices if c[0] == self.PAY_COD]
+        self.fields["payment"].initial = self.fields["payment"].choices[0][0]
+
     class Meta:
         model = Order
         fields = ["name", "phone", "email", "address", "city", "pincode", "notes"]

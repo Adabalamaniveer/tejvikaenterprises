@@ -35,7 +35,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | FSSAI number (footer) | **Site settings** → Contact details. |
 | Where order alerts are emailed | **Site settings** → Order alerts (empty = company email). |
 
-Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Checkout is cash on delivery.
+Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Customers log in with a 6-digit code sent to their email (no passwords), then pay online with Razorpay or choose cash on delivery.
 
 Leave **Price** empty to show "Price on request". If **MRP** is higher than the price, the site shows the discount automatically.
 
@@ -58,6 +58,8 @@ Environment variables used:
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated domains, e.g. `tejvikaenterprises.in,www.tejvikaenterprises.in` |
 | `DATA_DIR` | Folder for `db.sqlite3` and `media/` (`/var/data` on Render) |
 | `DJANGO_HSTS_SECONDS` | Optional; enable only after HTTPS is confirmed |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Online payments at checkout (UPI, cards, net banking). Without them only cash on delivery is offered |
+| `RAZORPAY_WEBHOOK_SECRET` | Confirms payments even if the customer closes the browser – webhook URL `https://tejvikaenterprises.in/payments/razorpay/webhook/`, events `payment.captured` and `order.paid` |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS` | New-order alert on Telegram to each chat id (comma-separated) |
 | `GOOGLE_SHEET_URL`, `GOOGLE_SHEET_SECRET` | Adds every order as a row in a Google Sheet – setup steps are in `google_sheet_orders.gs` |
 | `BREVO_API_KEY` | Sends order emails via Brevo (Render's free plan blocks normal SMTP email) |

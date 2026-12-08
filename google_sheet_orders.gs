@@ -40,10 +40,10 @@ const COLUMNS = {
   'Notes': ['Notes', 'Remarks', 'Order Notes'],
 };
 
-// In dropdown columns, choose the first option that contains one of these words.
+// In dropdown columns, the website's value → words an option may start with (first match wins).
 const DROPDOWN_CHOICES = {
-  'Payment Status': ['unpaid', 'pending', 'cod', 'cash'],
-  'Order Status': ['pending', 'new', 'placed', 'received', 'processing'],
+  'Payment Status': { 'Paid': ['paid', 'received', 'completed', 'success'], 'Unpaid': ['unpaid', 'pending', 'cod', 'cash', 'due'] },
+  'Order Status': { 'New': ['pending', 'new', 'placed', 'received', 'processing'] },
 };
 
 function doPost(e) {
@@ -66,7 +66,7 @@ function doPost(e) {
     if (cell.getFormula()) return;
     let value = data.fields[field];
     if (DROPDOWN_CHOICES[field]) {
-      value = dropdownChoice(cell, DROPDOWN_CHOICES[field], value);
+      value = dropdownChoice(cell, (DROPDOWN_CHOICES[field][value] || []), value);
       if (value === null) return;
     }
     cell.setValue(value);
@@ -122,8 +122,10 @@ function dropdownChoice(cell, words, value) {
   } else {
     return value;
   }
+  const exact = options.find(function (option) { return key(option) === key(value); });
+  if (exact) return exact;
   for (const word of words) {
-    const match = options.find(function (option) { return String(option).toLowerCase().indexOf(word) !== -1; });
+    const match = options.find(function (option) { return String(option).trim().toLowerCase().indexOf(word) === 0; });
     if (match) return match;
   }
   return null;

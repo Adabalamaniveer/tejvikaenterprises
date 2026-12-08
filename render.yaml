@@ -28,6 +28,12 @@ services:
         sync: false
       - key: DJANGO_SUPERUSER_EMAIL
         sync: false
+      - key: RAZORPAY_KEY_ID       # Razorpay → Account & Settings → API Keys (rzp_test_… first, rzp_live_… after activation)
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET   # secret you set on the Razorpay webhook (…/payments/razorpay/webhook/)
+        sync: false
       - key: TELEGRAM_BOT_TOKEN    # new-order alerts on Telegram (from @BotFather)
         sync: false
       - key: TELEGRAM_CHAT_IDS     # who gets them, comma-separated chat ids

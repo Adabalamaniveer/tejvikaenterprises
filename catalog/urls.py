@@ -1,5 +1,6 @@
 from django.contrib.auth.views import LogoutView
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import accounts, views
 
@@ -18,10 +19,16 @@ urlpatterns = [
     path("favourites/", views.favourites, name="favourites"),
     path("favourites/toggle/<int:product_id>/", views.favourite_toggle, name="favourite_toggle"),
     path("checkout/", views.checkout, name="checkout"),
+    path("checkout/pay/", views.payment, name="payment"),
+    path("checkout/pay/done/", views.payment_done, name="payment_done"),
+    path("checkout/pay/cod/", views.payment_cod, name="payment_cod"),
+    path("payments/razorpay/webhook/", views.razorpay_webhook, name="razorpay_webhook"),
     path("order-placed/", views.order_success, name="order_success"),
     path("account/", accounts.account, name="account"),
     path("account/details/", accounts.account_details, name="account_details"),
-    path("account/login/", accounts.CustomerLoginView.as_view(), name="login"),
-    path("account/signup/", accounts.signup, name="signup"),
+    path("account/login/", accounts.login_start, name="login"),
+    path("account/login/code/", accounts.login_verify, name="login_verify"),
+    path("account/login/resend/", accounts.login_resend, name="login_resend"),
+    path("account/signup/", RedirectView.as_view(pattern_name="catalog:login", query_string=True)),
     path("account/logout/", LogoutView.as_view(), name="logout"),
 ]

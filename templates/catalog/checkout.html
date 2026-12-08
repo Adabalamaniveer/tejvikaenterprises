@@ -9,7 +9,7 @@
       <h3>Delivery details</h3>
       <p class="small muted">Filled in from your <a href="{% url 'catalog:account_details' %}">account details</a> – change anything for this order.</p>
       {{ form.as_div }}
-      <p class="muted small">Payment: cash on delivery. We'll call you to confirm your order.</p>
+      <p class="muted small">Online payments are processed securely by Razorpay. For cash on delivery, please keep the exact amount ready – we'll call you to confirm your order.</p>
       <button class="btn" type="submit">Place order</button>
     </form>
     {% include "catalog/_order_summary.html" %}
