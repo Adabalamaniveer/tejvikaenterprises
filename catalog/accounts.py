@@ -171,5 +171,7 @@ def account_details(request):
         messages.success(request, "Your details have been saved.")
         return redirect(next_url or "catalog:account_details")
     welcome = bool(request.GET.get("welcome") or request.POST.get("welcome"))
-    return render(request, "catalog/account_details.html",
-                  {"form": form, "tab": "details", "next": next_url, "welcome": welcome})
+    # Details are shown read-only until the customer clicks Edit (or a save needs correcting).
+    editing = welcome or request.method == "POST" or "edit" in request.GET
+    return render(request, "catalog/account_details.html", {"form": form, "profile": form.instance, "tab": "details",
+                                                            "next": next_url, "welcome": welcome, "editing": editing})

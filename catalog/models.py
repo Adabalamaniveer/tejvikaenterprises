@@ -223,6 +223,7 @@ class Order(models.Model):
     total = models.DecimalField(max_digits=10, decimal_places=2)
     payment_method = models.CharField(max_length=30, default="Cash on delivery")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.NEW)
+    alert_log = models.TextField("order alerts", blank=True, help_text="What happened when Telegram, Google Sheet, email and WhatsApp alerts were sent.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

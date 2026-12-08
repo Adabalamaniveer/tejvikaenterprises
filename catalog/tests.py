@@ -5,6 +5,21 @@ from django.urls import reverse
 from .models import Category, CustomerProfile, Enquiry, Order, Product, SiteSettings
 
 
+def setUpModule():
+    # Send order alerts in the test's own thread (the real site sends them in a background thread).
+    from unittest import mock
+
+    from . import notifications
+
+    global _alerts_patch
+    _alerts_patch = mock.patch.object(notifications, "run_in_background", notifications._send_all)
+    _alerts_patch.start()
+
+
+def tearDownModule():
+    _alerts_patch.stop()
+
+
 def log_in_customer(client, email="asha@example.com", phone="9876543210"):
     """Checkout needs a logged-in customer with delivery details saved."""
     user = User.objects.create_user(email, email, "Makhana@2026!", first_name="Asha")
@@ -219,6 +234,7 @@ class OrderAlertTests(TestCase):
                 self.assertLogs("catalog.notifications", "ERROR"):
             response = self.place_order()
         self.assertIn("api.callmebot.com", urlopen.call_args.args[0])
+        self.assertIn("❌ shop WhatsApp (CallMeBot): OSError: down", Order.objects.get().alert_log)
         self.assertIn("New+order+TJ", urlopen.call_args.args[0])
         self.assertContains(response, "Thank you, Asha")
 
@@ -260,8 +276,14 @@ class OrderAlertTests(TestCase):
         self.assertTrue(telegram[0]["text"].startswith("🛒 New order TJ00001"))
         [sheet] = [body for url, body in sent if url == "https://script.google.com/x/exec"]
         self.assertEqual(sheet["secret"], "s3cret")
-        row = dict(zip(sheet["headers"], sheet["row"]))
-        self.assertEqual((row["Order no."], row["Total"], row["Phone"], row["Notes"]), ("TJ00001", 198.0, "'+91 98765 43210", "'=HYPERLINK(1)"))
+        self.assertEqual(sheet["headers"][0], "Order ID")
+        f = sheet["fields"]
+        self.assertEqual((f["Order ID"], f["Total Amount"], f["Quantity"], f["Unit Price"], f["Variant / SKU"]), ("TJ00001", 198.0, 2, 99.0, "80g"))
+        self.assertEqual((f["Phone Number"], f["Notes"], f["Order Status"]), ("'+91 98765 43210", "'=HYPERLINK(1)", "New"))
+        self.assertEqual(f["Shipping Address"], "1 MG Road, Hyderabad - 500001")
+        log = Order.objects.get().alert_log
+        self.assertIn("✅ Telegram to 111: sent", log)
+        self.assertIn("✅ Google Sheet: sent", log)
 
     def test_admin_test_alerts_button_reports_each_channel(self):
         import io
@@ -391,6 +413,9 @@ class CustomerAccountTests(TestCase):
         response = self.client.get(reverse("catalog:account_details"))
         self.assertContains(response, "Account details")
         self.assertContains(response, "1 MG Road")
+        self.assertContains(response, "✏️ Edit")
+        self.assertNotContains(response, 'name="address"')  # read-only until Edit is clicked
+        self.assertContains(self.client.get(reverse("catalog:account_details") + "?edit=1"), 'name="address"')
 
     def test_checkout_needs_login_then_details_and_orders_are_private(self):
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]))
@@ -406,6 +431,16 @@ class CustomerAccountTests(TestCase):
         self.client.post(reverse("catalog:logout"))
         self.signup(phone="9000000005")
         self.assertNotContains(self.client.get(reverse("catalog:account")), Order.objects.get().number)
+
+    def test_home_slideshow_has_every_product_with_a_photo(self):
+        cat = self.makhana.category
+        for name in ["Low GI Poha", "Ragi Laddu"]:
+            Product.objects.create(category=cat, name=name, image=f"products/{name}.jpg")
+        Product.objects.create(category=cat, name="No Photo Bar")
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, "hero-slide-caption", count=2)
+        self.assertContains(response, 'data-interval="3000"')
+        self.assertNotContains(response, "Show No Photo Bar")
 
     def test_popup_shown_only_to_visitors(self):
         self.assertContains(self.client.get(reverse("catalog:home")), 'id="auth-modal"')

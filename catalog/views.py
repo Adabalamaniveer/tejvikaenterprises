@@ -26,7 +26,8 @@ def home(request):
     if not featured:
         featured = visible_products()[:8]
     categories = Category.objects.filter(is_active=True)
-    return render(request, "catalog/home.html", {"featured": featured, "categories": categories})
+    slides = visible_products().exclude(image="")  # every product with a photo, for the hero slideshow
+    return render(request, "catalog/home.html", {"featured": featured, "categories": categories, "slides": slides})
 
 
 def product_list(request):

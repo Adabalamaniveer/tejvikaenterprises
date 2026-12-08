@@ -16,6 +16,7 @@ import urllib.request
 
 from django.conf import settings
 from django.core.mail import EmailMessage
+from django.db import connections
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -132,8 +133,11 @@ def telegram_jobs(alert):
             for chat_id in chat_ids]
 
 
-SHEET_HEADERS = ["Order no.", "Date", "Customer", "Phone", "Email", "Address", "City", "Pincode", "Items",
-                 "Subtotal", "Delivery", "Total", "Payment", "Notes"]
+# Column titles used when the sheet is blank. If the sheet already has its own table (e.g. a tracker template),
+# the Apps Script matches these fields to its columns by title instead (see google_sheet_orders.gs).
+SHEET_HEADERS = ["Order ID", "Order Date", "Customer Name", "Phone Number", "Email Address", "Shipping Address",
+                 "Product / Item Name", "Variant / SKU", "Quantity", "Unit Price", "Shipping Fee", "Total Amount",
+                 "Payment Method", "Payment Status", "Order Status", "Notes"]
 
 
 def sheet_text(value):
@@ -141,31 +145,72 @@ def sheet_text(value):
     return f"'{value}" if value[:1] in ("=", "+", "-", "@") else value
 
 
-def sheet_row(order):
-    row = [order.number, timezone.localtime(order.created_at).strftime("%Y-%m-%d %H:%M"), order.name, order.phone,
-            order.email, order.address, order.city, order.pincode, items_line(order), float(order.subtotal),
-            float(order.delivery_charge), float(order.total), order.payment_method, order.notes]
-    return [sheet_text(v) if isinstance(v, str) else v for v in row]
+def sheet_fields(order):
+    items = list(order.items.all())
+    fields = {
+        "Order ID": order.number,
+        "Order Date": timezone.localtime(order.created_at).strftime("%Y-%m-%d %H:%M"),
+        "Customer Name": order.name,
+        "Phone Number": order.phone,
+        "Email Address": order.email,
+        "Shipping Address": f"{order.address}, {order.city} - {order.pincode}",
+        "City": order.city,
+        "Pincode": order.pincode,
+        "Product / Item Name": ", ".join(f"{item.quantity} × {item.product_name}" for item in items),
+        "Variant / SKU": ", ".join(item.net_weight for item in items if item.net_weight),
+        "Quantity": sum(item.quantity for item in items),
+        "Unit Price": float(items[0].price) if len(items) == 1 else "",
+        "Subtotal": float(order.subtotal),
+        "Shipping Fee": float(order.delivery_charge),
+        "Discount": 0,
+        "Total Amount": float(order.total),
+        "Payment Method": order.payment_method,
+        "Payment Status": "Unpaid",
+        "Order Status": "New",
+        "Notes": order.notes,
+    }
+    return {k: sheet_text(v) if isinstance(v, str) else v for k, v in fields.items()}
 
 
-def send_to_sheet(row):
-    """Append a row to the shop's Google Sheet through its Apps Script web app (see google_sheet_orders.gs)."""
+def send_to_sheet(fields):
+    """Add an order to the shop's Google Sheet through its Apps Script web app (see google_sheet_orders.gs)."""
     reply = post_json(os.environ["GOOGLE_SHEET_URL"], {"secret": os.environ.get("GOOGLE_SHEET_SECRET", ""),
-                                                       "headers": SHEET_HEADERS, "row": row})
+                                                       "headers": SHEET_HEADERS, "fields": fields})
     if reply.strip() != "ok":
         raise RuntimeError(f"Google Sheet script replied: {reply[:200]}")
 
 
-def _send_all(jobs):
+def describe_error(error):
+    if isinstance(error, urllib.error.HTTPError):
+        return f"HTTP {error.code}: {error.read().decode(errors='replace')[:200]}"
+    return f"{type(error).__name__}: {error}"[:250]
+
+
+def _send_all(jobs, order_id=None):
+    """Send each alert; record the outcome on the order so it can be checked in the admin."""
+    from .models import Order
+
+    results = []
     for description, job in jobs:
         try:
             job()
-        except Exception:
+            results.append(f"✅ {description}: sent")
+        except Exception as error:
             logger.exception("Order alert failed: %s", description)
+            results.append(f"❌ {description}: {describe_error(error)}")
+    if order_id:
+        log = "\n".join(results) or "No alerts are set up (no Telegram, Google Sheet, email or WhatsApp settings in Render)."
+        Order.objects.filter(pk=order_id).update(alert_log=f"{timezone.localtime():%d %b %Y %H:%M}\n{log}")
 
 
-def run_in_background(jobs):
-    threading.Thread(target=_send_all, args=(jobs,), daemon=True).start()
+def run_in_background(jobs, order_id=None):
+    def send():
+        try:
+            _send_all(jobs, order_id)
+        finally:
+            connections.close_all()  # this thread opened its own database connection
+
+    threading.Thread(target=send, daemon=True).start()
 
 
 def notify_new_order(order, site):
@@ -174,7 +219,7 @@ def notify_new_order(order, site):
     alert = shop_alert_text(order)
     jobs += telegram_jobs(alert)
     if os.environ.get("GOOGLE_SHEET_URL"):
-        jobs.append(("Google Sheet", lambda row=sheet_row(order): send_to_sheet(row)))
+        jobs.append(("Google Sheet", lambda fields=sheet_fields(order): send_to_sheet(fields)))
     if shop_email := site.order_alert_email or site.email:
         message = EmailMessage(f"New order {order.number} – {rupees(order.total)}", alert, settings.DEFAULT_FROM_EMAIL,
                                [shop_email], reply_to=[order.email] if order.email else None)
@@ -184,7 +229,7 @@ def notify_new_order(order, site):
                                settings.DEFAULT_FROM_EMAIL, [order.email], reply_to=[site.email] if site.email else None)
         jobs.append(("customer email", message.send))
     jobs += whatsapp_jobs(order, alert)
-    run_in_background(jobs)
+    run_in_background(jobs, order.pk)
 
 
 def test_alert_channels(site):
@@ -198,10 +243,8 @@ def test_alert_channels(site):
         try:
             send()
             results.append((channel, True, "sent"))
-        except urllib.error.HTTPError as error:
-            results.append((channel, False, f"HTTP {error.code}: {error.read().decode(errors='replace')[:300]}"))
         except Exception as error:
-            results.append((channel, False, f"{type(error).__name__}: {error}"[:300]))
+            results.append((channel, False, describe_error(error)))
 
     text = f"✅ Test alert from the {site.company_name} website – order alerts are working."
     token = telegram_token()
@@ -215,9 +258,9 @@ def test_alert_channels(site):
         attempt(f"Telegram ({chat_id})", lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": text}))
 
     if os.environ.get("GOOGLE_SHEET_URL"):
-        now = timezone.localtime().strftime("%Y-%m-%d %H:%M")
-        row = ["TEST", now, "Test alert – delete this row", "", "", "", "", "", "", 0, 0, 0, "", ""]
-        attempt("Google Sheet", lambda: send_to_sheet(row))
+        fields = {"Order ID": "TEST", "Order Date": timezone.localtime().strftime("%Y-%m-%d %H:%M"),
+                  "Customer Name": "Test alert – delete this row"}
+        attempt("Google Sheet", lambda: send_to_sheet(fields))
     else:
         results.append(("Google Sheet", None, "not set up – GOOGLE_SHEET_URL is missing in Render"))
 

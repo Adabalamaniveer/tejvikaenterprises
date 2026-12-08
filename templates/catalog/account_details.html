@@ -19,13 +19,31 @@
 {% include "catalog/_account_tabs.html" %}
 <section class="section">
   <div class="container narrow">
+    {% if editing %}
     <form method="post" class="form">
       {% csrf_token %}
-      <h3>Personal & delivery details</h3>
+      <h3>Edit your details</h3>
       <div class="readonly-field"><label>Email</label><span>{{ user.email }}</span></div>
       {{ form.as_div }}
-      <button class="btn" type="submit">Save details</button>
+      <div class="form-actions">
+        <button class="btn" type="submit">Save changes</button>
+        <a href="{% url 'catalog:account_details' %}" class="btn btn-outline">Cancel</a>
+      </div>
     </form>
+    {% else %}
+    <div class="details-card">
+      <div class="details-card-head">
+        <h3>Personal &amp; delivery details</h3>
+        <a href="?edit=1" class="btn btn-small">✏️ Edit</a>
+      </div>
+      <dl class="details-list">
+        <dt>Full name</dt><dd>{{ user.first_name|default:"—" }}</dd>
+        <dt>Email</dt><dd>{{ user.email }}</dd>
+        <dt>Mobile number</dt><dd>{{ profile.phone|default:"—" }}</dd>
+        <dt>Delivery address</dt><dd>{% if profile.address %}{{ profile.address|linebreaksbr }}<br>{{ profile.city }}{% if profile.pincode %} – {{ profile.pincode }}{% endif %}{% else %}—{% endif %}</dd>
+      </dl>
+    </div>
+    {% endif %}
   </div>
 </section>
 {% endif %}

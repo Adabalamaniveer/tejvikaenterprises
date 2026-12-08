@@ -14,9 +14,21 @@
         <li>✔ High protein</li><li>✔ High fibre</li><li>✔ Low calories</li>
       </ul>
     </div>
-    {% with hero=featured.0 %}{% if hero and hero.image %}
-      <a class="hero-img" href="{{ hero.get_absolute_url }}"><img src="{{ hero.image.url }}" alt="{{ hero }}"></a>
-    {% endif %}{% endwith %}
+    {% if slides %}
+    <div class="hero-slider" data-interval="3000" aria-roledescription="carousel" aria-label="Our products">
+      {% for p in slides %}
+        <a class="hero-slide{% if forloop.first %} active{% endif %}" href="{{ p.get_absolute_url }}"{% if not forloop.first %} aria-hidden="true" tabindex="-1"{% endif %}>
+          <img src="{{ p.image.url }}" alt="{{ p }}"{% if not forloop.first %} loading="lazy"{% endif %}>
+          <span class="hero-slide-caption"><strong>{{ p.name }}</strong>{% if p.tagline %}<span>{{ p.tagline }}</span>{% endif %}</span>
+        </a>
+      {% endfor %}
+      {% if slides|length > 1 %}
+      <div class="hero-dots">
+        {% for p in slides %}<button type="button" aria-label="Show {{ p }}"{% if forloop.first %} class="active"{% endif %}></button>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
 </section>
 
@@ -64,4 +76,28 @@
   </div>
 </section>
 
+<script>
+(function () {
+  var slider = document.querySelector(".hero-slider");
+  if (!slider) return;
+  var slides = slider.querySelectorAll(".hero-slide"), dots = slider.querySelectorAll(".hero-dots button");
+  if (slides.length < 2) return;
+  var current = 0, timer = null, interval = +slider.dataset.interval || 3000;
+  function show(i) {
+    slides[current].classList.remove("active"); slides[current].setAttribute("aria-hidden", "true"); slides[current].tabIndex = -1;
+    if (dots[current]) dots[current].classList.remove("active");
+    current = (i + slides.length) % slides.length;
+    slides[current].classList.add("active"); slides[current].removeAttribute("aria-hidden"); slides[current].removeAttribute("tabindex");
+    if (dots[current]) dots[current].classList.add("active");
+  }
+  function start() { stop(); timer = setInterval(function () { show(current + 1); }, interval); }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+  dots.forEach(function (dot, i) { dot.addEventListener("click", function () { show(i); start(); }); });
+  slider.addEventListener("mouseenter", stop);
+  slider.addEventListener("mouseleave", start);
+  document.addEventListener("visibilitychange", function () { document.hidden ? stop() : start(); });
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce) start();
+})();
+</script>
 {% endblock %}

@@ -165,14 +165,18 @@ class OrderAdmin(admin.ModelAdmin):
     list_editable = ["status"]
     list_filter = ["status", "created_at"]
     search_fields = ["id", "name", "phone", "email", "city", "pincode"]
-    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
+    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method", "created_at", "alerts"]
     fields = ["number", "status", "user", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
-              "subtotal", "delivery_charge", "total", "payment_method", "created_at"]
+              "subtotal", "delivery_charge", "total", "payment_method", "created_at", "alerts"]
     inlines = [OrderItemInline]
 
     @admin.display(description="Order no.", ordering="id")
     def number(self, obj):
         return obj.number
+
+    @admin.display(description="Order alerts")
+    def alerts(self, obj):
+        return format_html('<pre style="margin:0;white-space:pre-wrap;font:inherit">{}</pre>', obj.alert_log or "Not sent yet")
 
     @admin.display(description="WhatsApp")
     def whatsapp_customer(self, obj):
