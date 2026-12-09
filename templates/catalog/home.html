@@ -16,15 +16,15 @@
     </div>
     {% if slides %}
     <div class="hero-slider" data-interval="3000" aria-roledescription="carousel" aria-label="Our products">
-      {% for p in slides %}
-        <a class="hero-slide{% if forloop.first %} active{% endif %}" href="{{ p.get_absolute_url }}"{% if not forloop.first %} aria-hidden="true" tabindex="-1"{% endif %}>
-          <img src="{{ p.image.url }}" alt="{{ p }}"{% if not forloop.first %} loading="lazy"{% endif %}>
-          <span class="hero-slide-caption"><strong>{{ p.name }}</strong>{% if p.tagline %}<span>{{ p.tagline }}</span>{% endif %}</span>
+      {% for s in slides %}
+        <a class="hero-slide{% if forloop.first %} active{% endif %}" href="{{ s.url }}"{% if not forloop.first %} aria-hidden="true" tabindex="-1"{% endif %}>
+          <img src="{{ s.image.url }}" alt="{{ s.label }}"{% if not forloop.first %} loading="lazy"{% endif %}>
+          {% if s.title or s.subtitle %}<span class="hero-slide-caption">{% if s.title %}<strong>{{ s.title }}</strong>{% endif %}{% if s.subtitle %}<span>{{ s.subtitle }}</span>{% endif %}</span>{% endif %}
         </a>
       {% endfor %}
       {% if slides|length > 1 %}
       <div class="hero-dots">
-        {% for p in slides %}<button type="button" aria-label="Show {{ p }}"{% if forloop.first %} class="active"{% endif %}></button>{% endfor %}
+        {% for s in slides %}<button type="button" aria-label="Show {{ s.label }}"{% if forloop.first %} class="active"{% endif %}></button>{% endfor %}
       </div>
       {% endif %}
     </div>

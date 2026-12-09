@@ -16,7 +16,7 @@ from .accounts import details_complete, details_url, profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
-from .models import Category, Order, OrderItem, Product, SiteSettings
+from .models import Category, HomeSlide, Order, OrderItem, Product, SiteSettings
 from .notifications import notify_new_order
 
 logger = logging.getLogger(__name__)
@@ -35,8 +35,17 @@ def home(request):
     if not featured:
         featured = visible_products()[:8]
     categories = Category.objects.filter(is_active=True)
-    slides = visible_products().exclude(image="")  # every product with a photo, for the hero slideshow
-    return render(request, "catalog/home.html", {"featured": featured, "categories": categories, "slides": slides})
+    return render(request, "catalog/home.html", {"featured": featured, "categories": categories, "slides": hero_slides()})
+
+
+def hero_slides():
+    """Photos uploaded under Home page slides; until there are any, every product photo is shown instead."""
+    uploaded = HomeSlide.objects.filter(is_active=True).select_related("product")
+    if uploaded:
+        return [{"image": s.image, "url": s.get_absolute_url(), "title": s.title, "subtitle": s.subtitle,
+                 "label": s.title or s.product or "Tejvika"} for s in uploaded]
+    return [{"image": p.image, "url": p.get_absolute_url(), "title": p.name, "subtitle": p.tagline, "label": p}
+            for p in visible_products().exclude(image="")]
 
 
 def product_list(request):

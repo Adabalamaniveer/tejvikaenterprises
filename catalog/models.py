@@ -106,6 +106,29 @@ class ProductImage(models.Model):
         return self.caption or f"Image for {self.product}"
 
 
+class HomeSlide(models.Model):
+    """A photo in the scrolling slideshow at the top of the home page."""
+    image = models.ImageField(upload_to="home/slides/", help_text="Wide or square photo; it is shown cropped to fill the slideshow.")
+    title = models.CharField(max_length=80, blank=True, help_text="Optional text shown over the photo.")
+    subtitle = models.CharField(max_length=120, blank=True)
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                                help_text="Optional – clicking the photo opens this product. Leave empty to open the products page.")
+    display_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField("show on site", default=True)
+
+    class Meta:
+        ordering = ["display_order", "id"]
+        verbose_name = "home page slide"
+
+    def __str__(self):
+        return self.title or f"Slide {self.pk}"
+
+    def get_absolute_url(self):
+        if self.product_id and self.product.is_active:
+            return self.product.get_absolute_url()
+        return reverse("catalog:product_list")
+
+
 class NutritionFact(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="nutrition")
     nutrient = models.CharField(max_length=60, help_text='e.g. "Protein"')

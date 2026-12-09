@@ -8,7 +8,7 @@ from django.urls import path
 from django.views.decorators.http import require_POST
 from django.utils.html import format_html
 
-from .models import Benefit, Category, CustomerProfile, Enquiry, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
+from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
 from .notifications import rupees, test_alert_channels
 
 admin.site.site_header = "Tejvika Admin"
@@ -101,6 +101,24 @@ class ProductAdmin(admin.ModelAdmin):
     @admin.action(description="Show selected on website")
     def show_on_site(self, request, queryset):
         queryset.update(is_active=True)
+
+
+@admin.register(HomeSlide)
+class HomeSlideAdmin(admin.ModelAdmin):
+    list_display = ["preview", "__str__", "product", "display_order", "is_active"]
+    list_display_links = ["preview", "__str__"]
+    list_editable = ["display_order", "is_active"]
+    fields = ["large_preview", "image", "title", "subtitle", "product", "display_order", "is_active"]
+    readonly_fields = ["large_preview"]
+    autocomplete_fields = ["product"]
+
+    @admin.display(description="Photo")
+    def preview(self, obj):
+        return thumbnail(obj.image)
+
+    @admin.display(description="Current photo")
+    def large_preview(self, obj):
+        return thumbnail(obj.image, 160)
 
 
 @admin.register(Enquiry)

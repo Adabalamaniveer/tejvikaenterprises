@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .accounts import check_login_code
-from .models import Category, CustomerProfile, Enquiry, LoginCode, Order, Product, SiteSettings
+from .models import Category, CustomerProfile, Enquiry, HomeSlide, LoginCode, Order, Product, SiteSettings
 
 
 def setUpModule():
@@ -482,6 +482,18 @@ class CustomerAccountTests(TestCase):
         self.assertContains(response, "hero-slide-caption", count=2)
         self.assertContains(response, 'data-interval="3000"')
         self.assertNotContains(response, "Show No Photo Bar")
+
+    def test_home_slideshow_uses_uploaded_slides_when_there_are_any(self):
+        Product.objects.create(category=self.makhana.category, name="Ragi Laddu", image="products/Ragi_Laddu.jpg")
+        HomeSlide.objects.create(image="home/slides/a.jpg", title="Festive offer", product=self.makhana)
+        HomeSlide.objects.create(image="home/slides/b.jpg")
+        HomeSlide.objects.create(image="home/slides/hidden.jpg", title="Old banner", is_active=False)
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, '<a class="hero-slide', count=2)
+        self.assertContains(response, "Festive offer")
+        self.assertContains(response, self.makhana.get_absolute_url())
+        self.assertNotContains(response, "Old banner")
+        self.assertNotContains(response, "Show Ragi Laddu")
 
     def test_popup_shown_only_to_visitors(self):
         response = self.client.get(reverse("catalog:home"))
