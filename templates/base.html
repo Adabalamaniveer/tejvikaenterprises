@@ -15,7 +15,7 @@
     <div class="container header-inner">
       <a href="{% url 'catalog:home' %}" class="logo" aria-label="{{ site.company_name }} home">
         <img src="{% if site.logo %}{{ site.logo.url }}{% else %}{% static 'img/logo.png' %}{% endif %}" alt="{{ site.company_name }}">
-        {% if site.tagline %}<span class="logo-tag">{{ site.tagline }}</span>{% endif %}
+        {% if site.logo and site.tagline %}<span class="logo-tag">{{ site.tagline }}</span>{% endif %}
       </a>
       <div class="header-icons">
         <a href="{% if user.is_authenticated %}{% url 'catalog:account' %}{% else %}{% url 'catalog:login' %}{% endif %}" class="icon-link"{% if not user.is_authenticated %} data-auth-open="login"{% endif %} aria-label="{% if user.is_authenticated %}My account{% else %}Log in{% endif %}">
@@ -61,7 +61,7 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <div class="footer-logo"><img src="{% if site.logo %}{{ site.logo.url }}{% else %}{% static 'img/logo.png' %}{% endif %}" alt="{{ site.company_name }}"><span>{{ site.tagline }}</span></div>
+        <div class="footer-logo"><img src="{% if site.logo %}{{ site.logo.url }}{% else %}{% static 'img/logo.png' %}{% endif %}" alt="{{ site.company_name }}">{% if site.logo %}<span>{{ site.tagline }}</span>{% endif %}</div>
         <p class="muted-light">High protein, high fibre, low calorie foods – hygienically made with premium-quality ingredients.</p>
       </div>
       <div>
