@@ -655,3 +655,11 @@ class PaymentTests(TestCase):
             self.assertEqual(self.checkout(payment="online").status_code, 200)  # not a valid choice now
         self.assertFalse(Order.objects.exists())
 
+
+
+class FaviconTests(TestCase):
+    def test_pages_link_the_brand_icon(self):
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, 'rel="icon"')
+        self.assertContains(response, "img/icon-512.png")
+        self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/favicon.ico", fetch_redirect_response=False, status_code=301)
