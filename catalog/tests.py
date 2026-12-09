@@ -654,3 +654,4 @@ class PaymentTests(TestCase):
             self.assertNotContains(page, "Pay online")
             self.assertEqual(self.checkout(payment="online").status_code, 200)  # not a valid choice now
         self.assertFalse(Order.objects.exists())
+
