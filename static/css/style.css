@@ -300,3 +300,18 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; color: var(--maroon); }
 .auth-tabs button.active { background: #fff; color: var(--maroon); box-shadow: var(--shadow); }
 .auth-skip { display: block; margin: 14px auto 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
 body.modal-open { overflow: hidden; }
+
+/* Floating WhatsApp button – stays on screen while scrolling; position is chosen in Site settings. */
+.wa-float { position: fixed; z-index: 50; width: 58px; height: 58px; border-radius: 50%; background: #25d366; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: transform .2s, box-shadow .2s; }
+.wa-float:hover, .wa-float:focus-visible { transform: scale(1.08); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); color: #fff; }
+.wa-bottom-right { right: 20px; bottom: 20px; }
+.wa-bottom-left { left: 20px; bottom: 20px; }
+.wa-middle-right { right: 16px; top: 50%; transform: translateY(-50%); }
+.wa-middle-left { left: 16px; top: 50%; transform: translateY(-50%); }
+.wa-middle-right:hover, .wa-middle-left:hover, .wa-middle-right:focus-visible, .wa-middle-left:focus-visible { transform: translateY(-50%) scale(1.08); }
+@media (max-width: 600px) {
+  .wa-float { width: 52px; height: 52px; }
+  .wa-bottom-right { right: 14px; bottom: 14px; }
+  .wa-bottom-left { left: 14px; bottom: 14px; }
+}
+@media print { .wa-float { display: none; } }

@@ -135,6 +135,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = [
         ("Branding", {"fields": ["company_name", "logo_preview", "logo", "tagline"]}),
         ("Contact details", {"fields": ["phone", "email", "whatsapp", "address", "fssai_number"]}),
+        ("Floating WhatsApp button", {"fields": ["whatsapp_button", "whatsapp_button_message"]}),
         ("Order alerts", {"fields": ["order_alert_email"]}),
         ("Home page", {"fields": ["hero_title", "hero_text"]}),
         ("Delivery", {"fields": ["delivery_charge", "free_delivery_above"]}),

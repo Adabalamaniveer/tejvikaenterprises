@@ -169,6 +169,19 @@ class SiteSettings(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     email = models.EmailField(blank=True)
     whatsapp = models.CharField(max_length=20, blank=True, help_text="Digits with country code, e.g. 919876543210. Turns on WhatsApp buttons.")
+    WHATSAPP_BUTTON_PLACES = [
+        ("bottom-right", "Bottom right"),
+        ("bottom-left", "Bottom left"),
+        ("middle-right", "Middle right"),
+        ("middle-left", "Middle left"),
+        ("off", "Don't show"),
+    ]
+    whatsapp_button = models.CharField(
+        "floating WhatsApp button", max_length=12, choices=WHATSAPP_BUTTON_PLACES, default="bottom-right",
+        help_text="Round WhatsApp button that stays on screen while scrolling. Needs the WhatsApp number above.")
+    whatsapp_button_message = models.CharField(
+        max_length=200, blank=True, default="Hi Tejvika, I have a question.",
+        help_text="Message already typed in for the customer when they tap the button.")
     address = models.TextField(blank=True)
     fssai_number = models.CharField("FSSAI registration / licence no.", max_length=20, blank=True, help_text="Shown in the website footer.")
     order_alert_email = models.EmailField(blank=True, help_text="New orders are emailed here. Leave empty to use the company email above.")

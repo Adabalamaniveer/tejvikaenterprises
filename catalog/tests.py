@@ -663,3 +663,20 @@ class FaviconTests(TestCase):
         self.assertContains(response, 'rel="icon"')
         self.assertContains(response, "img/icon-512.png")
         self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/favicon.ico", fetch_redirect_response=False, status_code=301)
+
+
+class WhatsAppButtonTests(TestCase):
+    def test_floating_button_follows_site_settings(self):
+        site = SiteSettings.load()
+        self.assertNotContains(self.client.get(reverse("catalog:home")), "wa-float")  # no number yet
+        site.whatsapp = "919876543210"
+        site.save()
+        response = self.client.get(reverse("catalog:about"))
+        self.assertContains(response, 'class="wa-float wa-bottom-right"')
+        self.assertContains(response, "https://wa.me/919876543210?text=Hi%20Tejvika%2C%20I%20have%20a%20question.")
+        site.whatsapp_button = "middle-left"
+        site.save()
+        self.assertContains(self.client.get(reverse("catalog:home")), 'class="wa-float wa-middle-left"')
+        site.whatsapp_button = "off"
+        site.save()
+        self.assertNotContains(self.client.get(reverse("catalog:home")), "wa-float")
