@@ -4,12 +4,22 @@
   <div class="auth-modal-card">
     <button type="button" class="auth-modal-close" data-auth-close aria-label="Close">×</button>
     <h2 id="auth-modal-title">Welcome to {{ site.company_name }}</h2>
-    <p class="muted small">Log in or sign up with your email – we'll send you a 6-digit code. No password needed.</p>
-    <form method="post" action="{% url 'catalog:login' %}" class="form auth-pane">
+    <p class="muted small">Log in to order faster and track your orders.</p>
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="active" data-auth-tab="login" role="tab">Log in</button>
+      <button type="button" data-auth-tab="signup" role="tab">Create account</button>
+    </div>
+    <form method="post" action="{% url 'catalog:login' %}" class="form auth-pane" data-auth-pane="login">
       {% csrf_token %}
       {{ popup_login_form.as_div }}
       <input type="hidden" name="next" value="">
-      <button class="btn btn-block" type="submit">Send code</button>
+      <button class="btn btn-block" type="submit">Log in</button>
+    </form>
+    <form method="post" action="{% url 'catalog:signup' %}" class="form auth-pane" data-auth-pane="signup" hidden>
+      {% csrf_token %}
+      {{ popup_signup_form.as_div }}
+      <input type="hidden" name="next" value="">
+      <button class="btn btn-block" type="submit">Create account</button>
     </form>
     <button type="button" class="auth-skip" data-auth-close>Continue browsing</button>
   </div>
@@ -19,13 +29,20 @@
   var modal = document.getElementById("auth-modal");
   if (!modal) return;
   var KEY = "tejvika_auth_prompt_seen";
-  function remember() { try { localStorage.setItem(KEY, "1"); } catch (e) {} }
+  function remember() { try { sessionStorage.setItem(KEY, "1"); } catch (e) {} }
+  var tabs = modal.querySelectorAll("[data-auth-tab]"), panes = modal.querySelectorAll("[data-auth-pane]");
+  function showTab(name) {
+    tabs.forEach(function (t) { var on = t.dataset.authTab === name; t.classList.toggle("active", on); t.setAttribute("aria-selected", on); });
+    panes.forEach(function (p) { p.hidden = p.dataset.authPane !== name; });
+    var first = modal.querySelector('[data-auth-pane="' + name + '"] input:not([type=hidden])');
+    if (first && !modal.hidden) first.focus();
+  }
+  tabs.forEach(function (t) { t.addEventListener("click", function () { showTab(t.dataset.authTab); }); });
   function open(next) {
     modal.querySelectorAll('input[name="next"]').forEach(function (i) { i.value = next || location.pathname + location.search; });
     modal.hidden = false;
     document.body.classList.add("modal-open");
-    var first = modal.querySelector("input[type=email]");
-    if (first) first.focus();
+    showTab("login");
   }
   function close() { modal.hidden = true; document.body.classList.remove("modal-open"); remember(); }
   modal.querySelectorAll("[data-auth-close]").forEach(function (b) { b.addEventListener("click", close); });
@@ -35,8 +52,8 @@
   });
   modal.querySelectorAll("form").forEach(function (f) { f.addEventListener("submit", remember); });
   var seen = "1";
-  try { seen = localStorage.getItem(KEY); } catch (e) {}
-  // Pop up once on a visitor's first visit (not on the log-in / sign-up pages themselves).
+  try { seen = sessionStorage.getItem(KEY); } catch (e) {}
+  // Pop up once each time a visitor opens the site (not on the log-in / sign-up pages themselves).
   if (!seen && location.pathname.indexOf("/account/") !== 0) setTimeout(function () { open(); }, 1200);
 })();
 </script>

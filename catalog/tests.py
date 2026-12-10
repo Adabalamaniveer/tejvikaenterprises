@@ -1,13 +1,9 @@
-import re
-from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from django.utils import timezone
 
-from .accounts import check_login_code
-from .models import Category, CustomerProfile, Enquiry, HomeSlide, LoginCode, Order, Product, SiteSettings
+from .models import Category, CustomerProfile, Enquiry, HomeSlide, Order, Product, SiteSettings
 
 
 def setUpModule():
@@ -351,109 +347,73 @@ class BrevoBackendTests(TestCase):
 
 
 class CustomerAccountTests(TestCase):
-    """Customers log in with a 6-digit code emailed to them – no passwords."""
+    """Customers create an account, then log in with their email or mobile number and password."""
 
     def setUp(self):
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
         SiteSettings.objects.create(email="hello@tejvika.com")
 
-    def request_code(self, email="Asha@Example.com", next_url=""):
-        from django.core import mail
+    PASSWORD = "Makhana@2026!"
 
-        response = self.client.post(reverse("catalog:login"), {"email": email, "next": next_url})
-        self.code = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1) if mail.outbox else None
-        return response
+    def sign_up(self, next_url="", email="Asha@Example.com", phone="+91 98765 43210", password=PASSWORD, confirm=None):
+        return self.client.post(reverse("catalog:signup"), {
+            "name": "Asha Rao", "phone": phone, "email": email, "password1": password,
+            "password2": confirm or password, "next": next_url})
 
-    def enter_code(self, code=None, next_url=""):
-        return self.client.post(reverse("catalog:login_verify"), {"code": code or self.code, "next": next_url})
+    def log_in(self, username, password=PASSWORD, next_url=""):
+        return self.client.post(reverse("catalog:login"), {"username": username, "password": password, "next": next_url})
 
     def complete_details(self, next_url, phone="+91 98765 43210"):
         return self.client.post(reverse("catalog:account_details"), {
             "name": "Asha Rao", "phone": phone, "address": "1 MG Road", "city": "Hyderabad",
             "pincode": "500001", "next": next_url, "welcome": "1"})
 
-    def test_new_customer_logs_in_with_emailed_code_then_adds_details(self):
-        from django.core import mail
-
-        self.assertRedirects(self.request_code(), reverse("catalog:login_verify") + "?next=")
-        self.assertEqual(mail.outbox[0].to, ["asha@example.com"])
-        self.assertIn(self.code, mail.outbox[0].subject)
-        self.assertContains(self.client.get(reverse("catalog:login_verify")), "asha@example.com")
-        wrong = "000000" if self.code != "000000" else "111111"
-        self.assertContains(self.enter_code(wrong), "That code is wrong or has expired")
+    def test_new_customer_creates_account_then_adds_details(self):
         details = reverse("catalog:account_details") + "?next=%2Faccount%2F&welcome=1"
-        self.assertRedirects(self.enter_code(), details)
+        self.assertRedirects(self.sign_up(), details)
         user = User.objects.get()
-        self.assertEqual((user.username, user.email, user.has_usable_password()), ("asha@example.com", "asha@example.com", False))
+        self.assertEqual((user.username, user.email, user.first_name), ("asha@example.com", "asha@example.com", "Asha Rao"))
+        self.assertTrue(user.check_password(self.PASSWORD))
+        self.assertEqual(user.profile.phone_digits, "9876543210")
         self.assertContains(self.client.get(details), "Complete your details")
         self.assertContains(self.client.post(details, {"name": "", "phone": "9876543210", "address": "", "city": "",
                                                        "pincode": "12", "welcome": "1"}), "6-digit pincode")
         self.assertRedirects(self.complete_details("/account/"), reverse("catalog:account"))
         self.assertContains(self.client.get(reverse("catalog:home")), "Account")
-        # Returning customer: straight to their account.
+
+    def test_returning_customer_logs_in_with_email_or_mobile(self):
+        self.sign_up()
+        self.complete_details("/account/")
+        for username in ["asha@example.com", "ASHA@example.com", "9876543210", "+91 98765 43210"]:
+            self.client.post(reverse("catalog:logout"))
+            self.assertContains(self.client.get(reverse("catalog:home")), "Login")
+            self.assertRedirects(self.log_in(username), reverse("catalog:account"), msg_prefix=username)
         self.client.post(reverse("catalog:logout"))
-        self.assertContains(self.client.get(reverse("catalog:home")), "Login")
-        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=2))  # past the resend wait
-        self.request_code("asha@example.com")
-        self.assertRedirects(self.enter_code(), reverse("catalog:account"))
+        self.assertContains(self.log_in("asha@example.com", "wrong-password"), "Wrong email / mobile number or password")
+        self.assertContains(self.log_in("nobody@example.com"), "Wrong email / mobile number or password")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_signup_checks(self):
+        self.assertContains(self.sign_up(confirm="Something-else-1"), "The two passwords don")
+        self.assertContains(self.sign_up(password="12345678"), "too common")
+        self.assertContains(self.sign_up(phone="12345"), "valid 10-digit mobile number")
+        self.assertFalse(User.objects.exists())
+        self.sign_up()
+        self.client.post(reverse("catalog:logout"))
+        self.assertContains(self.sign_up(email="asha@EXAMPLE.com", phone="9000000001"), "already exists")
+        self.assertContains(self.sign_up(email="new@example.com", phone="98765 43210"), "already used by another account")
         self.assertEqual(User.objects.count(), 1)
 
-    def test_code_rules(self):
-        from django.core import mail
-
-        self.request_code()
-        first = self.code
-        self.assertContains(self.request_code(), "please wait a few seconds")  # resend too soon
-        self.assertEqual(len(mail.outbox), 1)
-        # Expired codes don't work.
-        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=11))
-        self.assertContains(self.enter_code(first), "wrong or has expired")
-        # A fresh code is locked after 5 wrong guesses, even if the right one comes next.
-        self.request_code()
-        wrong = "000000" if self.code != "000000" else "111111"
-        for _ in range(5):
-            self.enter_code(wrong)
-        self.assertContains(self.enter_code(), "wrong or has expired")
-        # A new code cancels the previous one, and each code works only once.
-        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=2))
-        self.request_code()
-        older = self.code
-        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=2))
-        self.request_code()
-        self.assertFalse(check_login_code("asha@example.com", older))
-        self.assertTrue(check_login_code("asha@example.com", self.code))
-        self.assertFalse(check_login_code("asha@example.com", self.code))
-        # At most 5 codes per hour per email.
-        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=5))
-        LoginCode.objects.bulk_create(LoginCode(email="asha@example.com", code_hash="x") for _ in range(5))
-        self.assertContains(self.request_code(), "Too many codes requested")
-
-    def test_email_failure_shows_a_message(self):
-        from unittest import mock
-
-        with mock.patch("catalog.accounts.EmailMessage.send", side_effect=OSError("down")), self.assertLogs("catalog.accounts", "ERROR"):
-            response = self.client.post(reverse("catalog:login"), {"email": "asha@example.com"})
-        self.assertContains(response, "couldn&#x27;t send the code")
-        self.assertFalse(LoginCode.objects.exists())
-
-    def test_existing_customer_with_password_account_uses_the_same_account(self):
-        user = log_in_customer(self.client, email="asha@example.com")
-        self.client.post(reverse("catalog:logout"))
-        self.request_code("ASHA@example.com")
-        self.assertRedirects(self.enter_code(), reverse("catalog:account"))
-        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
-
-    def test_account_page_needs_login_and_old_signup_link_redirects(self):
+    def test_account_page_needs_login(self):
         self.assertRedirects(self.client.get(reverse("catalog:account")), reverse("catalog:login") + "?next=/account/")
-        self.assertRedirects(self.client.get("/account/signup/?next=/checkout/"), reverse("catalog:login") + "?next=/checkout/")
+        self.assertContains(self.client.get(reverse("catalog:login") + "?next=/checkout/"), "/account/signup/?next=/checkout/")
 
     def test_checkout_needs_login_then_details_and_orders_are_private(self):
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
         self.assertRedirects(self.client.get(reverse("catalog:checkout")), reverse("catalog:login") + "?next=/checkout/")
         self.assertContains(self.client.get(reverse("catalog:cart")), 'data-auth-open="login" data-next="/checkout/"')
-        self.request_code(next_url="/checkout/")
-        self.assertRedirects(self.enter_code(next_url="/checkout/"), reverse("catalog:account_details") + "?next=%2Fcheckout%2F&welcome=1")
+        self.assertRedirects(self.sign_up(next_url="/checkout/"), reverse("catalog:account_details") + "?next=%2Fcheckout%2F&welcome=1")
         self.assertRedirects(self.complete_details("/checkout/"), "/checkout/")
         response = self.client.get(reverse("catalog:checkout"))  # cart kept through login; details prefilled
         self.assertContains(response, 'value="Asha Rao"')
@@ -498,13 +458,14 @@ class CustomerAccountTests(TestCase):
     def test_popup_shown_only_to_visitors(self):
         response = self.client.get(reverse("catalog:home"))
         self.assertContains(response, 'id="auth-modal"')
-        self.assertContains(response, 'name="email"')
+        self.assertContains(response, 'id="popup_login_username"')
+        self.assertContains(response, 'id="popup_signup_password2"')
+        self.assertNotContains(response, "code")
         log_in_customer(self.client)
         self.assertNotContains(self.client.get(reverse("catalog:home")), 'id="auth-modal"')
 
     def test_external_next_links_are_ignored(self):
-        self.request_code(next_url="https://evil.example.com/")
-        self.assertRedirects(self.enter_code(next_url="https://evil.example.com/"),
+        self.assertRedirects(self.sign_up(next_url="https://evil.example.com/"),
                              reverse("catalog:account_details") + "?next=%2Faccount%2F&welcome=1")
         self.assertRedirects(self.complete_details("https://evil.example.com/"), reverse("catalog:account_details"),
                              fetch_redirect_response=False)

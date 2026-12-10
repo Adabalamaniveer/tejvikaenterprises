@@ -1,6 +1,5 @@
 from django.contrib.auth.views import LogoutView
 from django.urls import path
-from django.views.generic import RedirectView
 
 from . import accounts, views
 
@@ -26,9 +25,7 @@ urlpatterns = [
     path("order-placed/", views.order_success, name="order_success"),
     path("account/", accounts.account, name="account"),
     path("account/details/", accounts.account_details, name="account_details"),
-    path("account/login/", accounts.login_start, name="login"),
-    path("account/login/code/", accounts.login_verify, name="login_verify"),
-    path("account/login/resend/", accounts.login_resend, name="login_resend"),
-    path("account/signup/", RedirectView.as_view(pattern_name="catalog:login", query_string=True)),
+    path("account/login/", accounts.login_view, name="login"),
+    path("account/signup/", accounts.signup, name="signup"),
     path("account/logout/", LogoutView.as_view(), name="logout"),
 ]

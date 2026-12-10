@@ -35,7 +35,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | FSSAI number (footer) | **Site settings** → Contact details. |
 | Where order alerts are emailed | **Site settings** → Order alerts (empty = company email). |
 
-Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Customers log in with a 6-digit code sent to their email (no passwords), then pay online with Razorpay or choose cash on delivery.
+Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Customers create an account (name, mobile, email, password) and log in with their email or mobile number + password, then pay online with Razorpay or choose cash on delivery.
 
 Leave **Price** empty to show "Price on request". If **MRP** is higher than the price, the site shows the discount automatically.
 

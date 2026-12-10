@@ -120,6 +120,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Customers log in with a one-time code emailed to them (catalog/accounts.py); staff use username + password for /admin/.
 LOGIN_URL = "catalog:login"
+# Customers log in with their email or mobile number; staff with their username.
+AUTHENTICATION_BACKENDS = ["catalog.auth_backends.EmailOrMobileBackend"]
 LOGIN_REDIRECT_URL = "catalog:account"
 LOGOUT_REDIRECT_URL = "catalog:home"
 

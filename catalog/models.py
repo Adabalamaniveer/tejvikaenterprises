@@ -237,22 +237,6 @@ class CustomerProfile(models.Model):
         super().save(*args, **kwargs)
 
 
-class LoginCode(models.Model):
-    """A one-time 6-digit code emailed to a customer to log in (only a hash of the code is stored)."""
-
-    email = models.EmailField(db_index=True)
-    code_hash = models.CharField(max_length=64)
-    attempts = models.PositiveSmallIntegerField(default=0)
-    used = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-
-    def __str__(self):
-        return f"Login code for {self.email}"
-
-
 class Order(models.Model):
     class Status(models.TextChoices):
         NEW = "new", "New"
