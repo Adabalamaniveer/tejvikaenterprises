@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% load humanize %}
 {% block title %}Pay for order {{ order.number }} – Tejvika{% endblock %}
+{% block og_title %}Pay ₹{{ order.total|floatformat:"-2" }} – Tejvika order {{ order.number }}{% endblock %}
+{% block og_image %}{{ request.scheme }}://{{ request.get_host }}{% url 'catalog:upi_qr' token %}{% endblock %}
 {% block content %}
 <section class="section">
   <div class="container narrow center upi-pay">

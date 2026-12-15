@@ -323,3 +323,4 @@ body.modal-open { overflow: hidden; }
 .btn-whatsapp { background: #25d366; border-color: #25d366; }
 .btn-whatsapp:hover { background: #1da851; border-color: #1da851; }
 .upi-qr { display: block; margin: 16px auto; width: min(280px, 80vw); height: auto; border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
+.upi-step2 { margin-top: 22px !important; }

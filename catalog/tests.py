@@ -343,11 +343,16 @@ class UpiWhatsAppPaymentTests(TestCase):
         self.assertEqual((order.payment_status, order.payment_method), ("unpaid", "UPI (QR on WhatsApp)"))
         self.assertContains(response, "Send order on WhatsApp")
         self.assertContains(response, "https://wa.me/919848637369?text=Hi%20Tejvika%2C%20I%20placed%20order%20TJ00001")
-        self.assertContains(response, "UPI QR code for ₹198")
+        self.assertContains(response, "2. Pay ₹198 by UPI")
+        self.assertContains(response, reverse("catalog:upi_qr", args=[order.pay_token]))  # QR shown on the page
+        # The WhatsApp message carries the QR payment link for the exact amount, and opens by itself.
+        self.assertContains(response, "Pay%20%E2%82%B9198%20by%20UPI%20%E2%80%93%20QR%20code%3A%20http%3A%2F%2Ftestserver%2Fpay%2F")
+        self.assertContains(response, 'window.location.href = document.getElementById("wa-send").href')
         self.assertTrue(SentMessage.objects.exists() or order.alert_log)  # shop alerts still go out
 
         pay = self.client.get(reverse("catalog:upi_pay", args=[order.pay_token]))
         self.assertContains(pay, "Pay ₹198")
+        self.assertContains(pay, f'property="og:image" content="http://testserver/pay/{order.pay_token}/qr.png"')  # QR preview in WhatsApp
         self.assertContains(pay, "upi://pay?pa=tejvika%40okaxis&amp;pn=Tejvika+Enterprises&amp;am=198.00&amp;cu=INR&amp;tn=Order+TJ00001")
         qr = self.client.get(reverse("catalog:upi_qr", args=[order.pay_token]))
         self.assertEqual((qr.status_code, qr["Content-Type"]), (200, "image/png"))
@@ -367,6 +372,8 @@ class UpiWhatsAppPaymentTests(TestCase):
         SiteSettings.objects.filter(pk=1).update(allow_cod=False)
         page = self.client.get(reverse("catalog:checkout"))
         self.assertNotContains(page, "Cash on delivery")
+        self.assertNotContains(page, "cash on delivery")  # the note under the options only mentions what's offered
+        self.assertContains(page, "reply with a QR code")
         self.assertContains(self.checkout("cod"), "Select a valid choice")
         SiteSettings.objects.filter(pk=1).update(upi_id="")  # nothing else left: fall back to cash on delivery
         self.assertContains(self.client.get(reverse("catalog:checkout")), "Cash on delivery")

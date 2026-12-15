@@ -180,7 +180,9 @@ def checkout(request):
                 request.session["paying_order"] = order.pk
                 return redirect("catalog:payment")
             return place_order(request, order)
-    return render(request, "catalog/checkout.html", {"form": form, "lines": lines, "subtotal": subtotal, "delivery": delivery, "total": subtotal + delivery})
+    pay_options = [value for value, _ in form.fields["payment"].choices]
+    return render(request, "catalog/checkout.html", {"form": form, "lines": lines, "subtotal": subtotal, "delivery": delivery,
+                                                     "total": subtotal + delivery, "pay_options": pay_options})
 
 
 def place_order(request, order):
@@ -258,19 +260,23 @@ def razorpay_webhook(request):
 
 def order_success(request):
     order = get_object_or_404(Order.objects.prefetch_related("items"), pk=request.session.get("last_order"))
+    context = {"order": order}
     if order.payment_status == Order.Payment.UNPAID:
-        whatsapp_text = order_whatsapp_text(order)
+        pay_url = request.build_absolute_uri(reverse("catalog:upi_pay", args=[order.pay_token]))
+        context.update(whatsapp_text=order_whatsapp_text(order, pay_url), pay_token=order.pay_token,
+                       upi_link=order.upi_link(SiteSettings.load()))
     else:
-        whatsapp_text = f"Hi, I have a question about my order {order.number}."
-    return render(request, "catalog/order_success.html", {"order": order, "whatsapp_text": whatsapp_text})
+        context["whatsapp_text"] = f"Hi, I have a question about my order {order.number}."
+    return render(request, "catalog/order_success.html", context)
 
 
-def order_whatsapp_text(order):
-    """The message a UPI customer sends the shop on WhatsApp; the shop replies with the payment QR code."""
+def order_whatsapp_text(order, pay_url):
+    """The message a UPI customer sends the shop on WhatsApp – with the link to the QR code for the exact amount,
+    which WhatsApp shows as a preview of the QR image."""
     items = "\n".join(f"• {item.quantity} × {item.product_name}" for item in order.items.all())
     return (f"Hi Tejvika, I placed order {order.number}.\n{items}\nTotal: {rupees(order.total)}\n"
             f"Name: {order.name}\nPhone: {order.phone}\nAddress: {order.address}, {order.city} - {order.pincode}\n\n"
-            f"Please send me the UPI QR code to pay.")
+            f"Pay {rupees(order.total)} by UPI – QR code: {pay_url}")
 
 
 def _order_from_pay_token(token):
