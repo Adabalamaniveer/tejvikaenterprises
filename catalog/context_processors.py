@@ -1,7 +1,7 @@
 from .accounts import LoginForm, SignupForm
 from .cart import Cart
 from .favourites import Favourites
-from .models import Category, SiteSettings
+from .models import Category, PolicyPage, SiteSettings
 
 
 def site(request):
@@ -12,6 +12,7 @@ def site(request):
         "popup_login_form": LoginForm(auto_id="popup_login_%s") if anonymous else None,
         "popup_signup_form": SignupForm(auto_id="popup_signup_%s") if anonymous else None,
         "nav_categories": Category.objects.filter(is_active=True),
+        "policy_pages": PolicyPage.objects.filter(is_published=True).only("title", "slug"),
         "site": SiteSettings.load(),
         "cart_count": Cart(request).count,
         "favourite_ids": set(favourites.ids),

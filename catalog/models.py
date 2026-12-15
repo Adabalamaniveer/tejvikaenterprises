@@ -186,6 +186,8 @@ class SiteSettings(models.Model):
         help_text="Message already typed in for the customer when they tap the button.")
     address = models.TextField(blank=True)
     fssai_number = models.CharField("FSSAI registration / licence no.", max_length=20, blank=True, help_text="Shown in the website footer.")
+    grievance_officer = models.CharField("grievance officer name", max_length=100, blank=True,
+                                         help_text="Required by India's e-commerce rules – shown on the policy pages with the phone and email above.")
     order_alert_email = models.EmailField(blank=True, help_text="New orders are emailed here. Leave empty to use the company email above.")
     hero_title = models.CharField("home page heading", max_length=120, default="Healthy food for a healthier you")
     hero_text = models.TextField(
@@ -426,3 +428,31 @@ class SentMessage(models.Model):
 
     def __str__(self):
         return f"{self.channel} to {self.recipient or '—'}"
+
+
+class PolicyPage(models.Model):
+    """Terms & conditions, privacy, refund and shipping policies – edited in the admin, linked in the footer.
+
+    The text can use {company}, {email}, {phone}, {address}, {fssai}, {grievance_officer} and {website}, which are
+    filled in from Site settings. Lines starting with "## " become headings and lines starting with "- " list items.
+    """
+
+    TOKENS = ["company", "email", "phone", "address", "fssai", "grievance_officer", "website"]
+
+    title = models.CharField(max_length=100)
+    slug = models.SlugField(unique=True, help_text="Web address, e.g. terms → /policies/terms/")
+    body = models.TextField(help_text="Use ## for headings, - for list items, and {company}, {email}, {phone}, {address}, "
+                                      "{fssai}, {grievance_officer}, {website} to fill in your details.")
+    display_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField("show on site", default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "title"]
+        verbose_name = "policy page"
+
+    def __str__(self):
+        return self.title
+
+    def get_absolute_url(self):
+        return reverse("catalog:policy", args=[self.slug])

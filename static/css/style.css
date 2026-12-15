@@ -324,3 +324,8 @@ body.modal-open { overflow: hidden; }
 .btn-whatsapp:hover { background: #1da851; border-color: #1da851; }
 .upi-qr { display: block; margin: 16px auto; width: min(280px, 80vw); height: auto; border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
 .upi-step2 { margin-top: 22px !important; }
+
+/* Policy links above the copyright line. */
+.footer-policies { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-top: 18px; font-size: .9rem; }
+.footer-policies a { color: rgba(255, 255, 255, .85); text-decoration: none; }
+.footer-policies a:hover { color: #fff; text-decoration: underline; }

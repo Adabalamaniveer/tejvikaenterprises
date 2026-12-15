@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Category, CustomerProfile, Enquiry, HomeSlide, Order, Product, SentMessage, SiteSettings, WhatsAppTemplate
+from .models import Category, CustomerProfile, Enquiry, HomeSlide, Order, PolicyPage, Product, SentMessage, SiteSettings, WhatsAppTemplate
 
 
 def setUpModule():
@@ -805,3 +805,36 @@ class WhatsAppButtonTests(TestCase):
         site.whatsapp_button = "off"
         site.save()
         self.assertNotContains(self.client.get(reverse("catalog:home")), "wa-float")
+
+
+class PolicyPageTests(TestCase):
+    def test_policy_pages_are_linked_and_filled_in_from_site_settings(self):
+        SiteSettings.objects.create(email="sales@tejvika.in", phone="9398614620", address="Flat 204,\nKothapet-500035",
+                                    fssai_number="23626112000310", grievance_officer="Greeshma Achanta")
+        self.assertEqual([p.slug for p in PolicyPage.objects.all()], ["terms", "privacy", "refund-cancellation", "shipping-delivery"])
+        home = self.client.get(reverse("catalog:home"))
+        for page in PolicyPage.objects.all():
+            self.assertContains(home, f'href="{page.get_absolute_url()}"')
+        terms = self.client.get(reverse("catalog:policy", args=["terms"]))
+        self.assertContains(terms, "<h1>Terms &amp; Conditions</h1>", html=False)
+        self.assertContains(terms, "Greeshma Achanta, Tejvika Enterprises. Email sales@tejvika.in, phone 9398614620.")
+        self.assertContains(terms, "Flat 204, Kothapet-500035. FSSAI Reg. No. 23626112000310")
+        self.assertContains(terms, "<ul><li>Product photos are for illustration", html=False)
+        self.assertNotContains(terms, "{grievance_officer}")
+        PolicyPage.objects.filter(slug="privacy").update(is_published=False)
+        self.assertEqual(self.client.get(reverse("catalog:policy", args=["privacy"])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("catalog:home")), '<a href="/policies/privacy/">Privacy Policy</a>')  # gone from the footer
+
+    def test_checkout_and_signup_mention_the_terms(self):
+        SiteSettings.objects.create()
+        self.assertContains(self.client.get(reverse("catalog:signup")), "/policies/terms/")
+        cat = Category.objects.create(name="Makhana")
+        product = Product.objects.create(category=cat, name="Makhana", price=99)
+        log_in_customer(self.client)
+        self.client.post(reverse("catalog:cart_add", args=[product.pk]), {"quantity": 1})
+        checkout = self.client.get(reverse("catalog:checkout"))
+        self.assertContains(checkout, "By placing your order you agree to our")
+        self.assertContains(checkout, "All sales are final")
+        refund = self.client.get(reverse("catalog:policy", args=["refund-cancellation"]))
+        self.assertContains(refund, "we don&#x27;t accept returns or exchanges")
+        self.assertContains(refund, "You don&#x27;t need to send the product back")

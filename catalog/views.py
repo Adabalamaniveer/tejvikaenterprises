@@ -16,7 +16,7 @@ from .accounts import details_complete, details_url, profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
-from .models import Category, HomeSlide, Order, OrderItem, Product, SiteSettings
+from .models import Category, HomeSlide, Order, PolicyPage, OrderItem, Product, SiteSettings
 from .notifications import notify_new_order, rupees
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,34 @@ def product_detail(request, slug):
 
 def about(request):
     return render(request, "catalog/about.html")
+
+
+def policy(request, slug):
+    page = get_object_or_404(PolicyPage, slug=slug, is_published=True)
+    return render(request, "catalog/policy.html", {"page": page, "blocks": policy_blocks(page, SiteSettings.load(), request)})
+
+
+def policy_blocks(page, site, request):
+    """Turn the policy text into (kind, content) blocks – headings, lists (of items) and paragraphs – with details filled in."""
+    values = {"company": site.company_name, "email": site.email or "our email", "phone": site.phone or "our phone number",
+              "address": " ".join(site.address.split()) or "our registered address", "fssai": site.fssai_number or "—",
+              "grievance_officer": site.grievance_officer or "Customer Support", "website": request.get_host()}
+    text = page.body
+    for token in PolicyPage.TOKENS:
+        text = text.replace("{" + token + "}", values[token])
+    blocks = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("## "):
+            blocks.append(("h2", line[3:]))
+        elif line.startswith("- "):
+            if blocks and blocks[-1][0] == "ul":
+                blocks[-1][1].append(line[2:])
+            else:
+                blocks.append(("ul", [line[2:]]))
+        elif line:
+            blocks.append(("p", line))
+    return blocks
 
 
 def contact(request):

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} – Tejvika{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div class="container"><h1>{{ page.title }}</h1><p class="muted">Last updated {{ page.updated_at|date:"j F Y" }}</p></div>
+</section>
+<section class="section">
+  <div class="container narrow prose">
+    {% for kind, content in blocks %}
+      {% if kind == "h2" %}<h3>{{ content }}</h3>
+      {% elif kind == "ul" %}<ul>{% for item in content %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% else %}<p>{{ content }}</p>{% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

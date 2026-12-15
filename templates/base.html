@@ -86,6 +86,7 @@
         </ul>
       </div>
     </div>
+    {% if policy_pages %}<nav class="container footer-policies" aria-label="Policies">{% for page in policy_pages %}<a href="{{ page.get_absolute_url }}">{{ page.title }}</a>{% endfor %}</nav>{% endif %}
     <div class="container footer-bottom">© {% now "Y" %} {{ site.company_name }}. All rights reserved.{% if site.fssai_number %} · FSSAI Reg. No. {{ site.fssai_number }}{% endif %}</div>
   </footer>
   {% if site.whatsapp and site.whatsapp_button != "off" %}

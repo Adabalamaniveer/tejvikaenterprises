@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
-from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
+from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, PolicyPage, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
 from . import notifications
 from .notifications import describe_error, rupees, test_alert_channels
 
@@ -136,7 +136,7 @@ class EnquiryAdmin(admin.ModelAdmin):
 class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = [
         ("Branding", {"fields": ["company_name", "logo_preview", "logo", "tagline"]}),
-        ("Contact details", {"fields": ["phone", "email", "whatsapp", "address", "fssai_number"]}),
+        ("Contact details", {"fields": ["phone", "email", "whatsapp", "address", "fssai_number", "grievance_officer"]}),
         ("Floating WhatsApp button", {"fields": ["whatsapp_button", "whatsapp_button_message"]}),
         ("Order alerts", {"fields": ["order_alert_email"]}),
         ("Home page", {"fields": ["hero_title", "hero_text"]}),
@@ -377,3 +377,16 @@ class WhatsAppTemplateAdmin(admin.ModelAdmin):
         for job, error in notifications._send_all(jobs, is_test=True):
             self.message_user(request, f"{job.content[:60]}… → {'sent' if error is None else error}",
                               messages.SUCCESS if error is None else messages.ERROR)
+
+
+@admin.register(PolicyPage)
+class PolicyPageAdmin(admin.ModelAdmin):
+    """Terms, privacy, refund and shipping pages. They're a starting draft – have them checked before relying on them."""
+
+    list_display = ["title", "view_on_site_link", "display_order", "is_published", "updated_at"]
+    list_editable = ["display_order", "is_published"]
+    prepopulated_fields = {"slug": ["title"]}
+
+    @admin.display(description="Page")
+    def view_on_site_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.get_absolute_url(), obj.get_absolute_url())
