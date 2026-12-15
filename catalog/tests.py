@@ -838,3 +838,23 @@ class PolicyPageTests(TestCase):
         refund = self.client.get(reverse("catalog:policy", args=["refund-cancellation"]))
         self.assertContains(refund, "we don&#x27;t accept returns or exchanges")
         self.assertContains(refund, "You don&#x27;t need to send the product back")
+
+
+class SearchEngineTests(TestCase):
+    def test_sitemap_lists_visible_pages_only(self):
+        cat = Category.objects.create(name="Makhana")
+        shown = Product.objects.create(category=cat, name="Roasted Makhana", price=99)
+        Product.objects.create(category=cat, name="Secret Bar", is_active=False)
+        response = self.client.get("/sitemap.xml")
+        self.assertEqual(response["Content-Type"], "application/xml")
+        for url in ["https://testserver/", "https://testserver/products/", "https://testserver/about/",
+                    f"https://testserver{shown.get_absolute_url()}", "https://testserver/policies/terms/"]:
+            self.assertContains(response, f"<loc>{url}</loc>")
+        self.assertNotContains(response, "secret-bar")
+        self.assertNotContains(response, "/admin/")
+
+    def test_robots_txt_points_to_sitemap_and_hides_private_pages(self):
+        response = self.client.get("/robots.txt")
+        self.assertContains(response, "Disallow: /admin/")
+        self.assertContains(response, "Disallow: /checkout/")
+        self.assertContains(response, "Sitemap: https://testserver/sitemap.xml")
