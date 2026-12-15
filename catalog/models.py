@@ -1,3 +1,5 @@
+import re
+
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
@@ -302,3 +304,108 @@ class OrderItem(models.Model):
     @property
     def line_total(self):
         return self.price * self.quantity
+
+
+class WhatsAppTemplate(models.Model):
+    """A WhatsApp message template, written with friendly placeholders and sent to Meta for approval from the admin.
+
+    Meta only delivers templates it has approved, so a change to the text must be submitted (and approved) again.
+    Meta numbers the variables {{1}}, {{2}}, …; we convert the placeholders below in the order they appear.
+    """
+
+    PLACEHOLDERS = {
+        "order_number": ("Order number", "TJ01001"),
+        "total": ("Order total", "₹299"),
+        "customer_name": ("Customer's name", "Asha"),
+        "phone": ("Customer's phone", "9876543210"),
+        "email": ("Customer's email", "asha@example.com"),
+        "items": ("Items ordered", "2 × Roasted Makhana"),
+        "full_address": ("Address, city and pincode", "1 MG Road, Hyderabad - 500001"),
+        "city": ("City", "Hyderabad"),
+        "pincode": ("Pincode", "500001"),
+        "payment": ("Payment method and status", "Cash on delivery (COD)"),
+        "notes": ("Customer's notes", "Please call before delivery"),
+        "company": ("Company name", "Tejvika Enterprises"),
+    }
+    PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
+
+    class Purpose(models.TextChoices):
+        SHOP_ALERT = "shop_alert", "New-order alert to the shop (WHATSAPP_ALERT_TO)"
+        CUSTOMER = "customer", "Order confirmation to the customer"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Not sent to Meta yet"
+        PENDING = "pending", "Waiting for Meta's approval"
+        APPROVED = "approved", "Approved – ready to use"
+        REJECTED = "rejected", "Rejected by Meta"
+        PAUSED = "paused", "Paused / disabled by Meta"
+
+    name = models.CharField(max_length=100, help_text="Lowercase letters, numbers and _ only, e.g. new_order_alert. Must match the name at Meta.")
+    language = models.CharField(max_length=10, default="en", choices=[("en", "English"), ("en_US", "English (US)"), ("hi", "Hindi"), ("te", "Telugu")])
+    purpose = models.CharField(max_length=20, choices=Purpose.choices, default=Purpose.SHOP_ALERT)
+    body = models.TextField(help_text="Message text. Use placeholders like {order_number} – see the list below. "
+                                      "Meta doesn't allow the message to start or end with a placeholder.")
+    is_active = models.BooleanField("use for orders", default=False,
+                                    help_text="Only one template per purpose is used; ticking this unticks the others.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, editable=False)
+    submitted_body = models.TextField(blank=True, editable=False, help_text="The text Meta last received – messages are filled in to match it.")
+    meta_id = models.CharField("Meta template ID", max_length=40, blank=True, editable=False)
+    meta_message = models.CharField("note from Meta", max_length=300, blank=True, editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["purpose", "-is_active", "name"]
+        verbose_name = "WhatsApp template"
+        constraints = [models.UniqueConstraint(fields=["name", "language"], name="unique_whatsapp_template")]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_language_display()})"
+
+    def placeholders(self, text=None):
+        return self.PLACEHOLDER_RE.findall(self.body if text is None else text)
+
+    def meta_text(self):
+        """The body as Meta wants it: {order_number} → {{1}}, {total} → {{2}}, …"""
+        counter = iter(range(1, 1000))
+        return self.PLACEHOLDER_RE.sub(lambda m: "{{%d}}" % next(counter), self.body)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if not re.fullmatch(r"[a-z0-9_]+", self.name or ""):
+            raise ValidationError({"name": "Use lowercase letters, numbers and _ only (no spaces)."})
+        unknown = sorted(set(self.placeholders()) - set(self.PLACEHOLDERS))
+        if unknown:
+            raise ValidationError({"body": f"Unknown placeholder(s): {', '.join('{' + u + '}' for u in unknown)}. "
+                                           f"Available: {', '.join('{' + p + '}' for p in self.PLACEHOLDERS)}."})
+        text = (self.body or "").strip()
+        if re.match(r"\{\w+\}", text) or re.search(r"\{\w+\}$", text):
+            raise ValidationError({"body": "Meta doesn't allow the message to start or end with a placeholder – add some words before/after it."})
+
+    def save(self, *args, **kwargs):
+        if self.submitted_body and self.body != self.submitted_body and self.status != self.Status.DRAFT:
+            self.status = self.Status.DRAFT  # edited since Meta approved it: needs submitting again
+            self.meta_message = "Text changed – use “Submit to Meta” to get the new text approved."
+        super().save(*args, **kwargs)
+        if self.is_active:
+            WhatsAppTemplate.objects.filter(purpose=self.purpose, is_active=True).exclude(pk=self.pk).update(is_active=False)
+
+
+class SentMessage(models.Model):
+    """One alert we tried to send (WhatsApp, Telegram, Google Sheet or email) and whether it worked."""
+
+    order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name="messages")
+    channel = models.CharField(max_length=30)
+    recipient = models.CharField(max_length=200, blank=True)
+    content = models.TextField("message", blank=True)
+    ok = models.BooleanField("sent")
+    error = models.TextField(blank=True)
+    is_test = models.BooleanField("test", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "sent message"
+
+    def __str__(self):
+        return f"{self.channel} to {self.recipient or '—'}"

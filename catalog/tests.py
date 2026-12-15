@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Category, CustomerProfile, Enquiry, HomeSlide, Order, Product, SiteSettings
+from .models import Category, CustomerProfile, Enquiry, HomeSlide, Order, Product, SentMessage, SiteSettings, WhatsAppTemplate
 
 
 def setUpModule():
@@ -236,7 +236,7 @@ class OrderAlertTests(TestCase):
                 self.assertLogs("catalog.notifications", "ERROR"):
             response = self.place_order()
         self.assertIn("api.callmebot.com", urlopen.call_args.args[0])
-        self.assertIn("❌ shop WhatsApp (CallMeBot): OSError: down", Order.objects.get().alert_log)
+        self.assertIn("❌ WhatsApp (CallMeBot) to +919876543210: OSError: down", Order.objects.get().alert_log)
         self.assertIn("New+order+TJ", urlopen.call_args.args[0])
         self.assertContains(response, "Thank you, Asha")
 
@@ -246,7 +246,10 @@ class OrderAlertTests(TestCase):
         from unittest import mock
 
         env = {"WHATSAPP_TOKEN": "tok", "WHATSAPP_PHONE_NUMBER_ID": "555", "WHATSAPP_ALERT_TO": "919000000001",
-               "WHATSAPP_CUSTOMER_CONFIRMATION": "1", "CALLMEBOT_PHONE": "+91", "CALLMEBOT_API_KEY": "x"}
+               "CALLMEBOT_PHONE": "+91", "CALLMEBOT_API_KEY": "x"}
+        # The shop alert uses the approved new_order_alert template added by a migration; the customer one is added here.
+        WhatsAppTemplate.objects.create(name="order_confirmation", purpose="customer", is_active=True, status="approved",
+                                        body="Hi {customer_name}, thanks for order {order_number} of {total}. We'll call you soon.")
         with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen") as urlopen:
             self.place_order(notes="Ring\nthe bell")
         shop, customer = [call.args[0] for call in urlopen.call_args_list]
@@ -260,6 +263,10 @@ class OrderAlertTests(TestCase):
         body = json.loads(customer.data)
         self.assertEqual((body["to"], body["template"]["name"]), ("919876543210", "order_confirmation"))
         self.assertEqual([p["text"] for p in body["template"]["components"][0]["parameters"]], ["Asha", "TJ00001", "₹198"])
+        messages = SentMessage.objects.filter(channel="WhatsApp")
+        self.assertEqual(sorted(m.recipient for m in messages), ["919000000001", "919876543210"])
+        self.assertTrue(all(m.ok and m.order_id == Order.objects.get().pk for m in messages))
+        self.assertIn("[new_order_alert] New order TJ00001 – ₹198", messages.get(recipient="919000000001").content)
 
     def test_telegram_and_google_sheet(self):
         import json
@@ -285,7 +292,7 @@ class OrderAlertTests(TestCase):
         self.assertEqual(f["Shipping Address"], "1 MG Road, Hyderabad - 500001")
         log = Order.objects.get().alert_log
         self.assertIn("✅ Telegram to 111: sent", log)
-        self.assertIn("✅ Google Sheet: sent", log)
+        self.assertIn("✅ Google Sheet to Orders sheet: sent", log)
 
     def test_admin_test_alerts_button_reports_each_channel(self):
         import io
@@ -298,7 +305,8 @@ class OrderAlertTests(TestCase):
         self.assertContains(self.client.get(change_url), "Send test alerts")
         error = urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(b'{"description":"chat not found"}'))
         env = {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_IDS": "111"}
-        with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen", side_effect=error):
+        with mock.patch.dict(os.environ, env), mock.patch("urllib.request.urlopen", side_effect=error), \
+                self.assertLogs("catalog.notifications", "ERROR"):
             response = self.client.post(reverse("admin:catalog_sitesettings_test_alerts"), follow=True)
         self.assertContains(response, "Telegram (111): HTTP 400: {&quot;description&quot;:&quot;chat not found&quot;}")
         self.assertContains(response, "Google Sheet: not set up")
@@ -312,6 +320,105 @@ class OrderAlertTests(TestCase):
             self.assertContains(response, "img/fssai-logo")
         self.client.force_login(User.objects.create_superuser("boss", password="x"))
         self.assertContains(self.client.get(reverse("admin:catalog_order_changelist")), "https://wa.me/919876543210?text=Hi%20Asha")
+
+
+class SentMessagesAndTemplatesTests(TestCase):
+    ENV = {"WHATSAPP_TOKEN": "tok", "WHATSAPP_PHONE_NUMBER_ID": "555", "WHATSAPP_ALERT_TO": "919000000001",
+           "WHATSAPP_BUSINESS_ACCOUNT_ID": "777"}
+
+    def setUp(self):
+        SiteSettings.objects.create(email="hello@tejvika.com")
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+
+    def meta_error(self):
+        import io
+        import urllib.error
+
+        body = b'{"error":{"message":"API access blocked.","code":200}}'
+        return urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(body))
+
+    def test_failed_whatsapp_is_listed_in_sent_messages(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", side_effect=self.meta_error()), \
+                self.assertLogs("catalog.notifications", "ERROR"):
+            self.client.post(reverse("admin:catalog_sitesettings_test_alerts"))
+        message = SentMessage.objects.get(channel="WhatsApp")
+        self.assertEqual((message.ok, message.is_test, message.recipient), (False, True, "919000000001"))
+        self.assertIn("API access blocked", message.error)
+        page = self.client.get(reverse("admin:catalog_sentmessage_changelist"))
+        self.assertContains(page, "❌ Failed")
+        self.assertContains(page, "API access blocked")
+        self.assertEqual(self.client.get(reverse("admin:catalog_sentmessage_add")).status_code, 403)
+
+    def test_missing_active_template_is_reported_not_silently_skipped(self):
+        import os
+        from unittest import mock
+
+        WhatsAppTemplate.objects.update(is_active=False)
+        with mock.patch.dict(os.environ, self.ENV):
+            response = self.client.post(reverse("admin:catalog_sitesettings_test_alerts"), follow=True)
+        self.assertContains(response, "no template is ticked")
+
+    def test_template_placeholders_become_meta_variables(self):
+        template = WhatsAppTemplate.objects.get(name="new_order_alert")  # added by a migration, already approved
+        self.assertTrue(template.is_active)
+        self.assertEqual(template.meta_text().splitlines()[:2], ["New order {{1}} – {{2}}", "Customer: {{3}} ({{4}})"])
+        self.assertEqual(template.placeholders(), ["order_number", "total", "customer_name", "phone", "items", "full_address"])
+        from django.core.exceptions import ValidationError
+
+        for name, body, problem in [("Bad Name", "Hi {customer_name}.", "lowercase"),
+                                    ("ok", "Hi {nickname}, thanks.", "Unknown placeholder"),
+                                    ("ok", "{customer_name} ordered", "start or end"),
+                                    ("ok", "Total is {total}", "start or end")]:
+            with self.assertRaisesMessage(ValidationError, problem):
+                WhatsAppTemplate(name=name, body=body).full_clean()
+        # Editing approved text means it has to be approved again; until then messages still match the approved text.
+        template.body = template.body.replace("Please check", "Kindly check")
+        template.save()
+        self.assertEqual(template.status, "draft")
+        from .notifications import sample_values, template_job
+
+        job = template_job(template, "91", sample_values(None))
+        self.assertIn("Please check", job.content)
+
+    def test_only_one_active_template_per_purpose(self):
+        new = WhatsAppTemplate.objects.create(name="order_alert_v2", body="Order {order_number} placed.", is_active=True)
+        self.assertEqual(list(WhatsAppTemplate.objects.filter(purpose="shop_alert", is_active=True)), [new])
+
+    def test_submit_and_check_status_at_meta_from_admin(self):
+        import json
+        import os
+        from unittest import mock
+
+        template = WhatsAppTemplate.objects.create(name="order_alert_v2", body="Order {order_number} for {customer_name} placed.")
+        changelist = reverse("admin:catalog_whatsapptemplate_changelist")
+        created = mock.MagicMock()
+        created.__enter__.return_value.read.return_value = b'{"id":"9001","status":"PENDING","category":"UTILITY"}'
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", return_value=created) as urlopen:
+            response = self.client.post(changelist, {"action": "submit_to_meta", "_selected_action": [template.pk]}, follow=True)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://graph.facebook.com/v26.0/777/message_templates")
+        sent = json.loads(request.data)
+        self.assertEqual((sent["name"], sent["category"], sent["components"][0]["text"]), ("order_alert_v2", "UTILITY", "Order {{1}} for {{2}} placed."))
+        self.assertEqual(sent["components"][0]["example"]["body_text"], [["TJ01001", "Asha"]])
+        self.assertContains(response, "Waiting for Meta")
+        template.refresh_from_db()
+        self.assertEqual((template.meta_id, template.status), ("9001", "pending"))
+
+        status = mock.MagicMock()
+        status.__enter__.return_value = mock.MagicMock()
+        listing = {"data": [{"id": "9001", "name": "order_alert_v2", "language": "en", "status": "REJECTED", "rejected_reason": "INVALID_FORMAT"}]}
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", return_value=status), \
+                mock.patch("json.load", return_value=listing):
+            response = self.client.post(changelist, {"action": "refresh_from_meta", "_selected_action": [template.pk]}, follow=True)
+        self.assertContains(response, "Rejected: INVALID_FORMAT")
+        # Meta's errors (e.g. a blocked app) are shown to the admin instead of crashing.
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", side_effect=self.meta_error()):
+            response = self.client.post(changelist, {"action": "refresh_from_meta", "_selected_action": [template.pk]}, follow=True)
+        self.assertContains(response, "API access blocked")
+        self.assertContains(self.client.get(reverse("admin:catalog_whatsapptemplate_change", args=[template.pk])), "{{1}} = {order_number}")
 
 
 class BrevoBackendTests(TestCase):

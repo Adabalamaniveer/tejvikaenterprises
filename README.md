@@ -31,6 +31,8 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | Company phone, email, address, WhatsApp | **Site settings** (in the Catalog section). |
 | Logo, tagline, home page heading & intro | **Site settings** → Branding / Home page. |
 | Delivery charge & free-delivery amount | **Site settings** → Delivery. |
+| Order alerts sent | **Sent messages** – every WhatsApp, Telegram, Google Sheet and email alert, with ✅ sent / ❌ failed and the exact error. |
+| WhatsApp message text | **WhatsApp templates** – edit the text with placeholders like `{customer_name}`, then **Submit to Meta for approval** and **Check status at Meta**. |
 | Customer orders | **Orders** – change status (New → Confirmed → Shipped → Delivered) from the list. **💬 Message** opens WhatsApp with a confirmation for the customer. |
 | FSSAI number (footer) | **Site settings** → Contact details. |
 | Where order alerts are emailed | **Site settings** → Order alerts (empty = company email). |
@@ -65,8 +67,8 @@ Environment variables used:
 | `BREVO_API_KEY` | Sends order emails via Brevo (Render's free plan blocks normal SMTP email) |
 | `DJANGO_FROM_EMAIL` | Sender for order emails; must be verified in Brevo |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Automatic WhatsApp messages through Meta's WhatsApp Cloud API |
-| `WHATSAPP_ALERT_TO` | Shop's WhatsApp number (e.g. `919876543210`) – gets the `new_order_alert` template for every order |
-| `WHATSAPP_CUSTOMER_CONFIRMATION` | `1` to also send customers the `order_confirmation` template |
+| `WHATSAPP_ALERT_TO` | Shop's WhatsApp number (e.g. `919876543210`) – gets the shop-alert template for every order |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | WhatsApp Business Account ID – lets **WhatsApp templates** in the admin submit templates to Meta and check their status. Tick "use for orders" on a customer template to also message customers |
 | `CALLMEBOT_PHONE`, `CALLMEBOT_API_KEY` | Free alternative owner alert (callmebot.com), used only if the Cloud API isn't set |
 
 **Backups:** download `/var/data` regularly (Render Shell / SSH), or enable Render disk snapshots.

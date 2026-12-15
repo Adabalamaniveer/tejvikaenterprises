@@ -52,7 +52,7 @@ services:
         sync: false
       - key: WHATSAPP_ALERT_TO     # shop's WhatsApp number for new-order alerts, e.g. 919876543210
         sync: false
-      - key: WHATSAPP_CUSTOMER_CONFIRMATION   # "1" to also send customers a WhatsApp confirmation
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID   # WhatsApp Business Account ID – lets the admin submit templates to Meta
         sync: false
       - key: CALLMEBOT_PHONE       # alternative free owner alert (used only if WhatsApp Cloud API isn't set)
         sync: false

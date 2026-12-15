@@ -1,10 +1,11 @@
 """New-order alerts: Telegram message and Google Sheet row for the shop, email to the shop and the customer,
 and WhatsApp messages sent automatically.
 
-WhatsApp uses Meta's WhatsApp Cloud API when WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are set
-(alert to the shop, plus an optional confirmation to the customer); otherwise CallMeBot if configured.
+WhatsApp uses Meta's WhatsApp Cloud API when WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are set, with the
+templates managed under "WhatsApp templates" in the admin; otherwise CallMeBot if configured.
 
 Alerts are sent in a background thread so a slow email or WhatsApp service never delays or breaks checkout.
+Every attempt is saved as a SentMessage ("Sent messages" in the admin) showing whether it worked.
 """
 import json
 import logging
@@ -13,6 +14,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Callable, NamedTuple
 
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -20,6 +22,14 @@ from django.db import connections
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
+
+
+class Job(NamedTuple):
+    """One message to send: where it goes, what it says (for the Sent messages page) and how to send it."""
+    channel: str
+    recipient: str
+    content: str
+    send: Callable
 
 
 def rupees(amount):
@@ -67,36 +77,134 @@ def items_line(order):
     return ", ".join(f"{item.quantity} × {item.product_name}" for item in order.items.all())
 
 
-def send_whatsapp_template(to, template, values):
+def send_whatsapp_template(to, template, values, language=None):
     """Send an approved WhatsApp message template through Meta's Cloud API."""
-    version = os.environ.get("WHATSAPP_API_VERSION", "v26.0")
-    url = f"https://graph.facebook.com/{version}/{os.environ['WHATSAPP_PHONE_NUMBER_ID']}/messages"
+    url = f"{graph_url()}/{os.environ['WHATSAPP_PHONE_NUMBER_ID']}/messages"
     payload = {
         "messaging_product": "whatsapp",
         "to": to,
         "type": "template",
         "template": {
             "name": template,
-            "language": {"code": os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE", "en")},
+            "language": {"code": language or os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE", "en")},
             "components": [{"type": "body", "parameters": [{"type": "text", "text": one_line(v)} for v in values]}],
         },
     }
-    request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={
-        "Authorization": f"Bearer {os.environ['WHATSAPP_TOKEN']}", "Content-Type": "application/json"})
-    urllib.request.urlopen(request, timeout=20).close()
+    post_json(url, payload, {"Authorization": f"Bearer {os.environ['WHATSAPP_TOKEN']}"})
 
 
-def whatsapp_jobs(order, alert):
-    if not (os.environ.get("WHATSAPP_TOKEN") and os.environ.get("WHATSAPP_PHONE_NUMBER_ID")):
-        return [("shop WhatsApp (CallMeBot)", lambda: send_whatsapp(alert))]
-    jobs = []
+def graph_url():
+    return f"https://graph.facebook.com/{os.environ.get('WHATSAPP_API_VERSION', 'v26.0')}"
+
+
+def whatsapp_ready():
+    return bool(os.environ.get("WHATSAPP_TOKEN") and os.environ.get("WHATSAPP_PHONE_NUMBER_ID"))
+
+
+# Meta's template statuses → ours.
+META_STATUSES = {"APPROVED": "approved", "REJECTED": "rejected", "PAUSED": "paused", "DISABLED": "paused"}
+
+
+def meta_auth():
+    return {"Authorization": f"Bearer {os.environ['WHATSAPP_TOKEN']}"}
+
+
+def business_account_id():
+    account = os.environ.get("WHATSAPP_BUSINESS_ACCOUNT_ID", "").strip()
+    if not (account and os.environ.get("WHATSAPP_TOKEN")):
+        raise RuntimeError("Add WHATSAPP_BUSINESS_ACCOUNT_ID and WHATSAPP_TOKEN in Render first.")
+    return account
+
+
+def submit_template(template):
+    """Send the template's text to Meta for approval – a new template, or an edit of one Meta already has."""
+    samples = sample_values(None)
+    components = [{"type": "BODY", "text": template.meta_text()}]
+    if names := template.placeholders():
+        components[0]["example"] = {"body_text": [[samples[name] for name in names]]}
+    if template.meta_id:
+        post_json(f"{graph_url()}/{template.meta_id}", {"components": components}, meta_auth())
+        status = "PENDING"
+    else:
+        reply = json.loads(post_json(f"{graph_url()}/{business_account_id()}/message_templates", {
+            "name": template.name, "language": template.language, "category": "UTILITY", "components": components}, meta_auth()))
+        template.meta_id, status = reply.get("id", ""), reply.get("status", "PENDING")
+    template.submitted_body, template.meta_message = template.body, ""
+    template.status = META_STATUSES.get(status, "pending")
+    template.save()
+
+
+def refresh_template(template):
+    """Fetch the template's current status (and any rejection reason) from Meta."""
+    query = urllib.parse.urlencode({"name": template.name, "fields": "id,name,language,status,rejected_reason"})
+    request = urllib.request.Request(f"{graph_url()}/{business_account_id()}/message_templates?{query}", headers=meta_auth())
+    with urllib.request.urlopen(request, timeout=20) as response:
+        found = [t for t in json.load(response).get("data", []) if t.get("language") == template.language]
+    if not found:
+        raise RuntimeError(f"Meta has no template called {template.name} in this language – use “Submit to Meta”.")
+    template.meta_id = found[0].get("id", "")
+    template.status = META_STATUSES.get(found[0].get("status"), "pending")
+    reason = found[0].get("rejected_reason") or ""
+    template.meta_message = "" if reason in ("", "NONE") else f"Rejected: {reason}"
+    if not template.submitted_body and template.status == "approved":
+        template.submitted_body = template.body  # created at Meta by hand – assume the text matches
+    template.save()
+
+
+def template_values(order, site):
+    """What each template placeholder ({order_number}, {total}, …) stands for in this order."""
+    return {
+        "order_number": order.number,
+        "total": rupees(order.total),
+        "customer_name": order.name,
+        "phone": order.phone,
+        "email": order.email,
+        "items": items_line(order),
+        "full_address": f"{order.address}, {order.city} - {order.pincode}",
+        "city": order.city,
+        "pincode": order.pincode,
+        "payment": f"{order.payment_method} ({order.get_payment_status_display()})",
+        "notes": order.notes,
+        "company": site.company_name,
+    }
+
+
+def template_job(template, to, values):
+    """A WhatsApp job filling the template's placeholders – in the order of the text Meta approved."""
+    text = template.submitted_body or template.body
+    params = [values.get(name) or "-" for name in template.placeholders(text)]  # Meta rejects empty values
+    preview = template.PLACEHOLDER_RE.sub(lambda m: values.get(m.group(1)) or "-", text)
+    return Job("WhatsApp", to, f"[{template.name}] {preview}",
+               lambda: send_whatsapp_template(to, template.name, params, template.language))
+
+
+def failing_job(channel, recipient, reason):
+    def fail():
+        raise RuntimeError(reason)
+    return Job(channel, recipient, "", fail)
+
+
+def active_template(purpose):
+    from .models import WhatsAppTemplate
+
+    return WhatsAppTemplate.objects.filter(purpose=purpose, is_active=True).first()
+
+
+def whatsapp_jobs(order, alert, site):
+    from .models import WhatsAppTemplate
+
+    if not whatsapp_ready():
+        if os.environ.get("CALLMEBOT_PHONE") and os.environ.get("CALLMEBOT_API_KEY"):
+            return [Job("WhatsApp (CallMeBot)", os.environ["CALLMEBOT_PHONE"], alert, lambda: send_whatsapp(alert))]
+        return []
+    jobs, values = [], template_values(order, site)
     if shop := os.environ.get("WHATSAPP_ALERT_TO"):
-        values = [order.number, rupees(order.total), order.name, order.phone, items_line(order),
-                  f"{order.address}, {order.city} - {order.pincode}"]
-        jobs.append(("shop WhatsApp", lambda v=values: send_whatsapp_template(shop, "new_order_alert", v)))
-    if os.environ.get("WHATSAPP_CUSTOMER_CONFIRMATION") == "1" and order.whatsapp_number:
-        values = [order.name, order.number, rupees(order.total)]
-        jobs.append(("customer WhatsApp", lambda v=values: send_whatsapp_template(order.whatsapp_number, "order_confirmation", v)))
+        if template := active_template(WhatsAppTemplate.Purpose.SHOP_ALERT):
+            jobs.append(template_job(template, shop, values))
+        else:
+            jobs.append(failing_job("WhatsApp", shop, "No WhatsApp template is ticked “use for orders” for shop alerts (Admin → WhatsApp templates)."))
+    if order.whatsapp_number and (template := active_template(WhatsAppTemplate.Purpose.CUSTOMER)):
+        jobs.append(template_job(template, order.whatsapp_number, values))
     return jobs
 
 
@@ -129,7 +237,8 @@ def telegram_jobs(alert):
     if not token:
         return []
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    return [(f"Telegram to {chat_id}", lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": f"🛒 {alert}"}))
+    text = f"🛒 {alert}"
+    return [Job("Telegram", chat_id, text, lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": text}))
             for chat_id in chat_ids]
 
 
@@ -186,21 +295,30 @@ def describe_error(error):
     return f"{type(error).__name__}: {error}"[:250]
 
 
-def _send_all(jobs, order_id=None):
-    """Send each alert; record the outcome on the order so it can be checked in the admin."""
-    from .models import Order
+def _send_all(jobs, order_id=None, is_test=False):
+    """Send each message and save the outcome (Sent messages in the admin, plus a summary on the order).
+
+    Returns (job, error) pairs; error is None when it was sent.
+    """
+    from .models import Order, SentMessage
 
     results = []
-    for description, job in jobs:
+    for job in jobs:
         try:
-            job()
-            results.append(f"✅ {description}: sent")
-        except Exception as error:
-            logger.exception("Order alert failed: %s", description)
-            results.append(f"❌ {description}: {describe_error(error)}")
+            job.send()
+            error = None
+        except Exception as exc:
+            logger.exception("Order alert failed: %s to %s", job.channel, job.recipient)
+            error = describe_error(exc)
+        results.append((job, error))
+        SentMessage.objects.create(order_id=order_id, channel=job.channel, recipient=job.recipient, content=job.content,
+                                   ok=error is None, error=error or "", is_test=is_test)
     if order_id:
-        log = "\n".join(results) or "No alerts are set up (no Telegram, Google Sheet, email or WhatsApp settings in Render)."
+        log = "\n".join(f"✅ {job.channel} to {job.recipient}: sent" if error is None else f"❌ {job.channel} to {job.recipient}: {error}"
+                        for job, error in results)
+        log = log or "No alerts are set up (no Telegram, Google Sheet, email or WhatsApp settings in Render)."
         Order.objects.filter(pk=order_id).update(alert_log=f"{timezone.localtime():%d %b %Y %H:%M}\n{log}")
+    return results
 
 
 def run_in_background(jobs, order_id=None):
@@ -215,21 +333,31 @@ def run_in_background(jobs, order_id=None):
 
 def notify_new_order(order, site):
     """Build all messages now (while the database is available), then send them in the background."""
-    jobs = []
     alert = shop_alert_text(order)
-    jobs += telegram_jobs(alert)
+    jobs = telegram_jobs(alert)
     if os.environ.get("GOOGLE_SHEET_URL"):
-        jobs.append(("Google Sheet", lambda fields=sheet_fields(order): send_to_sheet(fields)))
+        jobs.append(Job("Google Sheet", "Orders sheet", f"Row for order {order.number}",
+                        lambda fields=sheet_fields(order): send_to_sheet(fields)))
     if shop_email := site.order_alert_email or site.email:
         message = EmailMessage(f"New order {order.number} – {rupees(order.total)}", alert, settings.DEFAULT_FROM_EMAIL,
                                [shop_email], reply_to=[order.email] if order.email else None)
-        jobs.append(("shop email", message.send))
+        jobs.append(Job("Email", shop_email, f"{message.subject}\n\n{alert}", message.send))
     if order.email:
         message = EmailMessage(f"Your {site.company_name} order {order.number}", customer_email_text(order, site),
                                settings.DEFAULT_FROM_EMAIL, [order.email], reply_to=[site.email] if site.email else None)
-        jobs.append(("customer email", message.send))
-    jobs += whatsapp_jobs(order, alert)
+        jobs.append(Job("Email", order.email, f"{message.subject}\n\n{message.body}", message.send))
+    jobs += whatsapp_jobs(order, alert, site)
     run_in_background(jobs, order.pk)
+
+
+def sample_values(site):
+    """Example values for every placeholder – used for test messages and the examples Meta asks for."""
+    from .models import WhatsAppTemplate
+
+    values = {name: sample for name, (_, sample) in WhatsAppTemplate.PLACEHOLDERS.items()}
+    if site:
+        values.update(order_number="TEST", company=site.company_name)
+    return values
 
 
 def test_alert_channels(site):
@@ -237,42 +365,43 @@ def test_alert_channels(site):
 
     Returns (channel, ok, detail) tuples; ok is None when a channel isn't set up.
     """
-    results = []
+    from .models import WhatsAppTemplate
 
-    def attempt(channel, send):
-        try:
-            send()
-            results.append((channel, True, "sent"))
-        except Exception as error:
-            results.append((channel, False, describe_error(error)))
-
+    not_set_up, jobs = [], []
     text = f"✅ Test alert from the {site.company_name} website – order alerts are working."
     token = telegram_token()
     chat_ids = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_IDS", "").split(",") if c.strip()]
     if not token:
-        results.append(("Telegram", None, "not set up – TELEGRAM_BOT_TOKEN is missing in Render"))
+        not_set_up.append(("Telegram", None, "not set up – TELEGRAM_BOT_TOKEN is missing in Render"))
     elif not chat_ids:
-        results.append(("Telegram", False, "TELEGRAM_CHAT_IDS is missing in Render"))
-    for chat_id in chat_ids if token else []:
+        not_set_up.append(("Telegram", False, "TELEGRAM_CHAT_IDS is missing in Render"))
+    else:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        attempt(f"Telegram ({chat_id})", lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": text}))
+        jobs += [Job("Telegram", chat_id, text, lambda chat_id=chat_id: post_json(url, {"chat_id": chat_id, "text": text}))
+                 for chat_id in chat_ids]
 
     if os.environ.get("GOOGLE_SHEET_URL"):
         fields = {"Order ID": "TEST", "Order Date": timezone.localtime().strftime("%Y-%m-%d %H:%M"),
                   "Customer Name": "Test alert – delete this row"}
-        attempt("Google Sheet", lambda: send_to_sheet(fields))
+        jobs.append(Job("Google Sheet", "Orders sheet", "Test row", lambda: send_to_sheet(fields)))
     else:
-        results.append(("Google Sheet", None, "not set up – GOOGLE_SHEET_URL is missing in Render"))
+        not_set_up.append(("Google Sheet", None, "not set up – GOOGLE_SHEET_URL is missing in Render"))
 
     shop_email = site.order_alert_email or site.email
     if not shop_email:
-        results.append(("Email", None, "not set up – add an email in Site settings"))
+        not_set_up.append(("Email", None, "not set up – add an email in Site settings"))
     elif not settings.BREVO_API_KEY:
-        results.append(("Email", None, "not set up – BREVO_API_KEY is missing in Render"))
+        not_set_up.append(("Email", None, "not set up – BREVO_API_KEY is missing in Render"))
     else:
-        attempt(f"Email ({shop_email})", lambda: EmailMessage("Test alert", text, settings.DEFAULT_FROM_EMAIL, [shop_email]).send())
+        jobs.append(Job("Email", shop_email, text, EmailMessage("Test alert", text, settings.DEFAULT_FROM_EMAIL, [shop_email]).send))
 
-    if os.environ.get("WHATSAPP_TOKEN") and os.environ.get("WHATSAPP_PHONE_NUMBER_ID") and os.environ.get("WHATSAPP_ALERT_TO"):
-        values = ["TEST", "₹0", "Test customer", "-", "Test alert", "-"]
-        attempt("WhatsApp", lambda: send_whatsapp_template(os.environ["WHATSAPP_ALERT_TO"], "new_order_alert", values))
-    return results
+    shop_whatsapp = os.environ.get("WHATSAPP_ALERT_TO")
+    if not (whatsapp_ready() and shop_whatsapp):
+        not_set_up.append(("WhatsApp", None, "not set up – WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_ALERT_TO is missing in Render"))
+    elif template := active_template(WhatsAppTemplate.Purpose.SHOP_ALERT):
+        jobs.append(template_job(template, shop_whatsapp, sample_values(site)))
+    else:
+        not_set_up.append(("WhatsApp", False, "no template is ticked “use for orders” for shop alerts (Admin → WhatsApp templates)"))
+
+    sent = [(f"{job.channel} ({job.recipient})", error is None, error or "sent") for job, error in _send_all(jobs, is_test=True)]
+    return sent + not_set_up

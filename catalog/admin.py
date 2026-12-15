@@ -6,10 +6,12 @@ from django.contrib.auth.models import User
 from django.shortcuts import redirect
 from django.urls import path
 from django.views.decorators.http import require_POST
-from django.utils.html import format_html
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 
-from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, Product, ProductImage, SiteSettings
-from .notifications import rupees, test_alert_channels
+from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
+from . import notifications
+from .notifications import describe_error, rupees, test_alert_channels
 
 admin.site.site_header = "Tejvika Admin"
 admin.site.site_title = "Tejvika Admin"
@@ -197,7 +199,9 @@ class OrderAdmin(admin.ModelAdmin):
 
     @admin.display(description="Order alerts")
     def alerts(self, obj):
-        return format_html('<pre style="margin:0;white-space:pre-wrap;font:inherit">{}</pre>', obj.alert_log or "Not sent yet")
+        link = format_html('<a href="{}?order__id__exact={}">See these messages in Sent messages →</a>',
+                           reverse("admin:catalog_sentmessage_changelist"), obj.pk) if obj.pk else ""
+        return format_html('<pre style="margin:0 0 6px;white-space:pre-wrap;font:inherit">{}</pre>{}', obj.alert_log or "Not sent yet", link)
 
     @admin.display(description="WhatsApp")
     def whatsapp_customer(self, obj):
@@ -231,3 +235,110 @@ class CustomerUserAdmin(UserAdmin):
     @admin.display(description="Mobile")
     def phone(self, obj):
         return getattr(getattr(obj, "profile", None), "phone", "")
+
+
+def status_badge(ok, text):
+    colour = {True: "#1e7e34", False: "#c62828", None: "#8a6d3b"}[ok]
+    return format_html('<b style="color:{}">{}</b>', colour, text)
+
+
+@admin.register(SentMessage)
+class SentMessageAdmin(admin.ModelAdmin):
+    """Every alert the website tried to send, and whether it worked. Nothing here can be edited."""
+
+    list_display = ["created_at", "channel", "recipient", "order_link", "result", "short_error", "is_test"]
+    list_filter = ["ok", "channel", "is_test", "created_at"]
+    search_fields = ["recipient", "content", "error", "order__id", "order__name"]
+    date_hierarchy = "created_at"
+    fields = ["created_at", "channel", "recipient", "order_link", "result", "is_test", "content", "error"]
+    readonly_fields = fields
+    list_per_page = 50
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Result", ordering="ok")
+    def result(self, obj):
+        return status_badge(obj.ok, "✅ Sent" if obj.ok else "❌ Failed")
+
+    @admin.display(description="Error")
+    def short_error(self, obj):
+        return obj.error[:120] + ("…" if len(obj.error) > 120 else "")
+
+    @admin.display(description="Order", ordering="order")
+    def order_link(self, obj):
+        if not obj.order_id:
+            return "—"
+        return format_html('<a href="{}">{}</a>', reverse("admin:catalog_order_change", args=[obj.order_id]), obj.order.number)
+
+
+@admin.register(WhatsAppTemplate)
+class WhatsAppTemplateAdmin(admin.ModelAdmin):
+    """WhatsApp templates: write the text here, send it to Meta for approval, then tick "use for orders"."""
+
+    list_display = ["name", "language", "purpose", "status_display", "is_active", "updated_at"]
+    list_filter = ["purpose", "status", "is_active"]
+    actions = ["submit_to_meta", "refresh_from_meta", "send_test"]
+    fields = ["name", "language", "purpose", "body", "placeholder_help", "meta_preview", "is_active",
+              "status_display", "meta_message", "meta_id"]
+    readonly_fields = ["placeholder_help", "meta_preview", "status_display", "meta_message", "meta_id"]
+
+    def get_readonly_fields(self, request, obj=None):
+        # Meta never allows renaming a template or changing its language – make a new one instead.
+        locked = ["name", "language"] if obj and obj.meta_id else []
+        return [*locked, *self.readonly_fields]
+
+    @admin.display(description="Status", ordering="status")
+    def status_display(self, obj):
+        ok = {"approved": True, "rejected": False, "paused": False}.get(obj.status)
+        return status_badge(ok, obj.get_status_display())
+
+    @admin.display(description="Placeholders you can use")
+    def placeholder_help(self, obj):
+        rows = format_html_join("", "<tr><td><code>{{{}}}</code></td><td>{}</td><td style='color:#777'>e.g. {}</td></tr>",
+                                ((name, label, sample) for name, (label, sample) in WhatsAppTemplate.PLACEHOLDERS.items()))
+        return format_html('<table style="margin:0">{}</table>', rows)
+
+    @admin.display(description="What Meta receives")
+    def meta_preview(self, obj):
+        if not obj or not obj.body:
+            return "Save the template to see how it's sent to Meta."
+        mapping = ", ".join(f"{{{{{i}}}}} = {{{name}}}" for i, name in enumerate(obj.placeholders(), 1))
+        return format_html('<pre style="margin:0;white-space:pre-wrap;font:inherit">{}</pre><p style="color:#777;margin:6px 0 0">{}</p>',
+                           obj.meta_text(), mapping)
+
+    def _for_each(self, request, queryset, work, done):
+        for template in queryset:
+            try:
+                work(template)
+                template.refresh_from_db()
+                self.message_user(request, f"{template}: {done(template)}", messages.SUCCESS)
+            except Exception as error:
+                self.message_user(request, f"{template}: {describe_error(error)}", messages.ERROR)
+
+    @admin.action(description="Submit to Meta for approval")
+    def submit_to_meta(self, request, queryset):
+        self._for_each(request, queryset, notifications.submit_template,
+                       lambda t: f"sent to Meta – {t.get_status_display()}. Use “Check status at Meta” in a few minutes.")
+
+    @admin.action(description="Check status at Meta")
+    def refresh_from_meta(self, request, queryset):
+        self._for_each(request, queryset, notifications.refresh_template,
+                       lambda t: f"{t.get_status_display()}{' – ' + t.meta_message if t.meta_message else ''}")
+
+    @admin.action(description="Send a test message (to WHATSAPP_ALERT_TO)")
+    def send_test(self, request, queryset):
+        import os
+
+        to = os.environ.get("WHATSAPP_ALERT_TO")
+        if not (notifications.whatsapp_ready() and to):
+            self.message_user(request, "Add WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ALERT_TO in Render first.", messages.ERROR)
+            return
+        values = notifications.sample_values(SiteSettings.load())
+        jobs = [notifications.template_job(template, to, values) for template in queryset]
+        for job, error in notifications._send_all(jobs, is_test=True):
+            self.message_user(request, f"{job.content[:60]}… → {'sent' if error is None else error}",
+                              messages.SUCCESS if error is None else messages.ERROR)
