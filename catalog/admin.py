@@ -3,7 +3,7 @@ from urllib.parse import quote
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import path
 from django.views.decorators.http import require_POST
 from django.urls import reverse
@@ -141,6 +141,8 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         ("Order alerts", {"fields": ["order_alert_email"]}),
         ("Home page", {"fields": ["hero_title", "hero_text"]}),
         ("Delivery", {"fields": ["delivery_charge", "free_delivery_above"]}),
+        ("Payments", {"fields": ["upi_id", "allow_cod"],
+                      "description": "Pay by UPI needs both a UPI ID and the WhatsApp number above. Online card payments use Razorpay keys in Render."}),
     ]
     readonly_fields = ["logo_preview"]
 
@@ -187,11 +189,44 @@ class OrderAdmin(admin.ModelAdmin):
     list_filter = ["status", "payment_status", "created_at"]
     search_fields = ["id", "name", "phone", "email", "city", "pincode"]
     readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method",
-                       "payment_status", "razorpay_order_id", "razorpay_payment_id", "created_at", "alerts"]
+                       "payment_status", "upi_payment", "razorpay_order_id", "razorpay_payment_id", "created_at", "alerts"]
     fields = ["number", "status", "user", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
-              "subtotal", "delivery_charge", "total", "payment_method", "payment_status", "razorpay_order_id",
+              "subtotal", "delivery_charge", "total", "payment_method", "payment_status", "upi_payment", "razorpay_order_id",
               "razorpay_payment_id", "created_at", "alerts"]
     inlines = [OrderItemInline]
+    actions = ["mark_paid"]
+
+    @admin.action(description="Mark selected as paid (UPI / cash received)")
+    def mark_paid(self, request, queryset):
+        count = queryset.exclude(payment_status=Order.Payment.PAID).update(payment_status=Order.Payment.PAID)
+        self.message_user(request, f"{count} order(s) marked as paid.", messages.SUCCESS)
+
+    def get_urls(self):
+        send_qr = self.admin_site.admin_view(self.send_upi_qr_view)
+        return [path("<int:pk>/send-upi-qr/", send_qr, name="catalog_order_send_upi_qr"), *super().get_urls()]
+
+    def send_upi_qr_view(self, request, pk):
+        """Opens WhatsApp to the customer with the payment link (QR code for the exact amount) ready to send."""
+        order = get_object_or_404(Order, pk=pk)
+        pay_url = request.build_absolute_uri(reverse("catalog:upi_pay", args=[order.pay_token]))
+        text = (f"Hi {order.name}, thank you for your order {order.number} from {SiteSettings.load().company_name}. "
+                f"Please pay {rupees(order.total)} by UPI – scan the QR code or tap to pay: {pay_url}")
+        return redirect(f"https://wa.me/{order.whatsapp_number}?text={quote(text)}")
+
+    @admin.display(description="UPI payment")
+    def upi_payment(self, obj):
+        site = SiteSettings.load()
+        if not obj.pk or obj.payment_status != Order.Payment.UNPAID:
+            return "—"
+        if not site.upi_id:
+            return "Add your UPI ID in Site settings → Payments to make the QR code."
+        qr = reverse("catalog:upi_qr", args=[obj.pay_token])
+        return format_html(
+            '<img src="{}" width="140" height="140" style="display:block;margin-bottom:8px;border:1px solid #ddd;border-radius:8px">'
+            '<a class="button" href="{}" target="_blank" rel="noopener">💬 Send payment QR on WhatsApp</a> '
+            '&nbsp;<a href="{}?download=1">⬇ Download QR image</a>'
+            '<p style="color:#777;margin:6px 0 0">When the money arrives, use “Mark selected as paid” on the orders list.</p>',
+            qr, reverse("admin:catalog_order_send_upi_qr", args=[obj.pk]), qr)
 
     @admin.display(description="Order no.", ordering="id")
     def number(self, obj):

@@ -193,6 +193,9 @@ class SiteSettings(models.Model):
         default="At Tejvika we are focused on making healthy food that helps people live healthier lives. "
                 "Every product is high in protein and fibre, low in calories, hygienically prepared and made with premium-quality ingredients.",
     )
+    upi_id = models.CharField("UPI ID", max_length=60, blank=True,
+                              help_text="e.g. tejvika@okaxis. Turns on “Pay by UPI – QR code on WhatsApp” at checkout.")
+    allow_cod = models.BooleanField("offer cash on delivery", default=True)
     delivery_charge = models.DecimalField(max_digits=7, decimal_places=2, default=0, help_text="Added to every order (₹).")
     free_delivery_above = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text="Orders at or above this amount get free delivery. Leave empty to always charge.")
 
@@ -262,7 +265,8 @@ class Order(models.Model):
     class Payment(models.TextChoices):
         COD = "cod", "Cash on delivery"
         PENDING = "pending", "Awaiting online payment"
-        PAID = "paid", "Paid online"
+        UNPAID = "unpaid", "Awaiting UPI payment"
+        PAID = "paid", "Paid"
 
     payment_method = models.CharField(max_length=30, default="Cash on delivery")
     payment_status = models.CharField(max_length=10, choices=Payment.choices, default=Payment.COD)
@@ -281,6 +285,19 @@ class Order(models.Model):
     @property
     def number(self):
         return f"TJ{self.pk:05d}"
+
+    def upi_link(self, site):
+        """UPI payment link for this order's exact amount – what the QR code contains."""
+        from urllib.parse import urlencode
+
+        return "upi://pay?" + urlencode({"pa": site.upi_id, "pn": site.company_name, "am": f"{self.total:.2f}",
+                                         "cu": "INR", "tn": f"Order {self.number}"})
+
+    @property
+    def pay_token(self):
+        from django.core import signing
+
+        return signing.dumps(self.pk, salt="tejvika.upi-pay")
 
     @property
     def whatsapp_number(self):

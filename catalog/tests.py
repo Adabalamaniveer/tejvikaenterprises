@@ -322,6 +322,56 @@ class OrderAlertTests(TestCase):
         self.assertContains(self.client.get(reverse("admin:catalog_order_changelist")), "https://wa.me/919876543210?text=Hi%20Asha")
 
 
+class UpiWhatsAppPaymentTests(TestCase):
+    def setUp(self):
+        cat = Category.objects.create(name="Makhana")
+        self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", price=99, net_weight="80g")
+        SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919848637369", upi_id="tejvika@okaxis")
+        log_in_customer(self.client, email="buyer@example.com", phone="9000000009")
+        self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
+
+    def checkout(self, payment):
+        return self.client.post(reverse("catalog:checkout"), {"name": "Asha", "phone": "98765 43210", "address": "1 MG Road",
+                                                              "city": "Hyderabad", "pincode": "500001", "payment": payment}, follow=True)
+
+    def test_upi_order_sends_customer_to_whatsapp_and_shop_gets_qr_tools(self):
+        page = self.client.get(reverse("catalog:checkout"))
+        self.assertContains(page, "Pay by UPI")
+        self.assertContains(page, "Cash on delivery")
+        response = self.checkout("upi")
+        order = Order.objects.get()
+        self.assertEqual((order.payment_status, order.payment_method), ("unpaid", "UPI (QR on WhatsApp)"))
+        self.assertContains(response, "Send order on WhatsApp")
+        self.assertContains(response, "https://wa.me/919848637369?text=Hi%20Tejvika%2C%20I%20placed%20order%20TJ00001")
+        self.assertContains(response, "UPI QR code for ₹198")
+        self.assertTrue(SentMessage.objects.exists() or order.alert_log)  # shop alerts still go out
+
+        pay = self.client.get(reverse("catalog:upi_pay", args=[order.pay_token]))
+        self.assertContains(pay, "Pay ₹198")
+        self.assertContains(pay, "upi://pay?pa=tejvika%40okaxis&amp;pn=Tejvika+Enterprises&amp;am=198.00&amp;cu=INR&amp;tn=Order+TJ00001")
+        qr = self.client.get(reverse("catalog:upi_qr", args=[order.pay_token]))
+        self.assertEqual((qr.status_code, qr["Content-Type"]), (200, "image/png"))
+        self.assertEqual(self.client.get(reverse("catalog:upi_pay", args=["forged-token"])).status_code, 404)
+
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        self.assertContains(self.client.get(reverse("admin:catalog_order_change", args=[order.pk])), "Send payment QR on WhatsApp")
+        send = self.client.get(reverse("admin:catalog_order_send_upi_qr", args=[order.pk]))
+        self.assertTrue(send["Location"].startswith("https://wa.me/919876543210?text=Hi%20Asha"))
+        self.assertIn("http%3A//testserver/pay/", send["Location"])
+        self.client.post(reverse("admin:catalog_order_changelist"), {"action": "mark_paid", "_selected_action": [order.pk]})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, "paid")
+        self.assertContains(self.client.get(reverse("catalog:upi_pay", args=[order.pay_token])), "is paid")
+
+    def test_cod_can_be_switched_off_and_upi_needs_an_id(self):
+        SiteSettings.objects.filter(pk=1).update(allow_cod=False)
+        page = self.client.get(reverse("catalog:checkout"))
+        self.assertNotContains(page, "Cash on delivery")
+        self.assertContains(self.checkout("cod"), "Select a valid choice")
+        SiteSettings.objects.filter(pk=1).update(upi_id="")  # nothing else left: fall back to cash on delivery
+        self.assertContains(self.client.get(reverse("catalog:checkout")), "Cash on delivery")
+
+
 class SentMessagesAndTemplatesTests(TestCase):
     ENV = {"WHATSAPP_TOKEN": "tok", "WHATSAPP_PHONE_NUMBER_ID": "555", "WHATSAPP_ALERT_TO": "919000000001",
            "WHATSAPP_BUSINESS_ACCOUNT_ID": "777"}
@@ -671,10 +721,10 @@ class PaymentTests(TestCase):
         order = Order.objects.get()
         self.assertEqual((order.payment_status, order.razorpay_payment_id), ("paid", "pay_ABC"))
         self.assertEqual(len(mail.outbox), 2)  # shop + customer
-        self.assertIn("Paid online", mail.outbox[0].body)
+        self.assertIn("Total: ₹198 (Paid)", mail.outbox[0].body)
         self.assertFalse(self.client.session.get("cart"))
         self.assertContains(self.client.get(reverse("catalog:order_success")), "Your payment was successful")
-        self.assertContains(self.client.get(reverse("catalog:account")), "paid online")
+        self.assertContains(self.client.get(reverse("catalog:account")), "Total (paid)")
         self.webhook()  # Razorpay's webhook arriving afterwards doesn't send alerts again
         self.assertEqual(len(mail.outbox), 2)
 

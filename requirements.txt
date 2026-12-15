@@ -5,3 +5,4 @@ whitenoise>=6.8
 dj-database-url>=3.0
 psycopg[binary]>=3.2
 cloudinary>=1.40
+qrcode>=7.4

@@ -17,16 +17,17 @@ class EnquiryForm(forms.ModelForm):
 
 
 class CheckoutForm(forms.ModelForm):
-    PAY_ONLINE, PAY_COD = "online", "cod"
+    PAY_ONLINE, PAY_UPI, PAY_COD = "online", "upi", "cod"
     payment = forms.ChoiceField(label="Payment", widget=forms.RadioSelect, choices=[
         (PAY_ONLINE, "Pay online – UPI, cards, net banking (Razorpay)"),
+        (PAY_UPI, "Pay by UPI – we'll send you a QR code on WhatsApp"),
         (PAY_COD, "Cash on delivery"),
     ])
 
-    def __init__(self, *args, online_payments=True, **kwargs):
+    def __init__(self, *args, online_payments=True, upi=False, cod=True, **kwargs):
         super().__init__(*args, **kwargs)
-        if not online_payments:
-            self.fields["payment"].choices = [c for c in self.fields["payment"].choices if c[0] == self.PAY_COD]
+        offered = {self.PAY_ONLINE: online_payments, self.PAY_UPI: upi, self.PAY_COD: cod or not (online_payments or upi)}
+        self.fields["payment"].choices = [c for c in self.fields["payment"].choices if offered[c[0]]]
         self.fields["payment"].initial = self.fields["payment"].choices[0][0]
 
     class Meta:

@@ -315,3 +315,11 @@ body.modal-open { overflow: hidden; }
   .wa-bottom-left { left: 14px; bottom: 14px; }
 }
 @media print { .wa-float { display: none; } }
+
+/* Pay by UPI – steps on the thank-you page and the QR payment page. */
+.upi-steps { background: var(--cream); border-radius: var(--radius); padding: 22px 24px; margin: 18px 0; text-align: left; }
+.upi-steps h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.upi-steps ol { margin: 0 0 16px; padding-left: 20px; }
+.btn-whatsapp { background: #25d366; border-color: #25d366; }
+.btn-whatsapp:hover { background: #1da851; border-color: #1da851; }
+.upi-qr { display: block; margin: 16px auto; width: min(280px, 80vw); height: auto; border-radius: 12px; background: #fff; box-shadow: var(--shadow); }

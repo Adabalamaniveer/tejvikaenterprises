@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Pay for order {{ order.number }} – Tejvika{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container narrow center upi-pay">
+    {% if order.payment_status == "paid" %}
+      <div class="success-icon">✓</div>
+      <h1>Order {{ order.number }} is paid</h1>
+      <p class="lead">Thank you! We've received your payment.</p>
+    {% else %}
+      <h1>Pay ₹{{ order.total|floatformat:"-2"|intcomma }}</h1>
+      <p class="lead">for order <strong>{{ order.number }}</strong> to {{ site.company_name }}</p>
+      <img class="upi-qr" src="{% url 'catalog:upi_qr' token %}" alt="UPI QR code to pay ₹{{ order.total|floatformat:'-2' }}" width="280" height="280">
+      <p class="muted">Scan with GPay, PhonePe, Paytm or any UPI app. The amount is filled in for you.</p>
+      <p><a class="btn" href="{{ upi_link }}">Pay with a UPI app on this phone</a></p>
+      <p class="muted small">UPI ID: <strong>{{ site.upi_id }}</strong></p>
+      {% if site.whatsapp %}<p class="muted small">After paying, send us the screenshot on <a href="https://wa.me/{{ site.whatsapp }}?text={{ 'Hi Tejvika, I have paid for order '|urlencode:'' }}{{ order.number }}" target="_blank" rel="noopener">WhatsApp</a>.</p>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

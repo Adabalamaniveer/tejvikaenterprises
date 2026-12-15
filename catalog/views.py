@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
@@ -17,7 +17,7 @@ from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
 from .models import Category, HomeSlide, Order, OrderItem, Product, SiteSettings
-from .notifications import notify_new_order
+from .notifications import notify_new_order, rupees
 
 logger = logging.getLogger(__name__)
 
@@ -140,12 +140,15 @@ def checkout(request):
     subtotal = cart.subtotal(lines)
     delivery = SiteSettings.load().delivery_for(subtotal)
 
+    site = SiteSettings.load()
     profile = profile_for(request.user)
     initial = {"name": request.user.first_name, "email": request.user.email, "phone": profile.phone,
                "address": profile.address, "city": profile.city, "pincode": profile.pincode}
-    form = CheckoutForm(request.POST or None, initial=initial, online_payments=payments.enabled())
+    form = CheckoutForm(request.POST or None, initial=initial, online_payments=payments.enabled(),
+                        upi=bool(site.upi_id and site.whatsapp), cod=site.allow_cod)
     if request.method == "POST" and form.is_valid():
         online = form.cleaned_data["payment"] == CheckoutForm.PAY_ONLINE
+        upi = form.cleaned_data["payment"] == CheckoutForm.PAY_UPI
         try:
             with transaction.atomic():
                 order = form.save(commit=False)
@@ -153,6 +156,8 @@ def checkout(request):
                 order.user = request.user
                 if online:
                     order.payment_method, order.payment_status = "Online (Razorpay)", Order.Payment.PENDING
+                elif upi:
+                    order.payment_method, order.payment_status = "UPI (QR on WhatsApp)", Order.Payment.UNPAID
                 # Remember the delivery address for next time.
                 profile.address, profile.city, profile.pincode = order.address, order.city, order.pincode
                 profile.save()
@@ -253,8 +258,55 @@ def razorpay_webhook(request):
 
 def order_success(request):
     order = get_object_or_404(Order.objects.prefetch_related("items"), pk=request.session.get("last_order"))
-    whatsapp_text = f"Hi, I have a question about my order {order.number}."
+    if order.payment_status == Order.Payment.UNPAID:
+        whatsapp_text = order_whatsapp_text(order)
+    else:
+        whatsapp_text = f"Hi, I have a question about my order {order.number}."
     return render(request, "catalog/order_success.html", {"order": order, "whatsapp_text": whatsapp_text})
+
+
+def order_whatsapp_text(order):
+    """The message a UPI customer sends the shop on WhatsApp; the shop replies with the payment QR code."""
+    items = "\n".join(f"• {item.quantity} × {item.product_name}" for item in order.items.all())
+    return (f"Hi Tejvika, I placed order {order.number}.\n{items}\nTotal: {rupees(order.total)}\n"
+            f"Name: {order.name}\nPhone: {order.phone}\nAddress: {order.address}, {order.city} - {order.pincode}\n\n"
+            f"Please send me the UPI QR code to pay.")
+
+
+def _order_from_pay_token(token):
+    from django.core import signing
+
+    try:
+        pk = signing.loads(token, salt="tejvika.upi-pay")
+    except signing.BadSignature:
+        raise Http404
+    return get_object_or_404(Order, pk=pk)
+
+
+def upi_pay(request, token):
+    """Payment page the shop sends on WhatsApp: QR code for the exact amount, and a button that opens a UPI app."""
+    order, site = _order_from_pay_token(token), SiteSettings.load()
+    if not site.upi_id:
+        raise Http404
+    return render(request, "catalog/upi_pay.html", {"order": order, "upi_link": order.upi_link(site), "token": token})
+
+
+def upi_qr(request, token):
+    """The QR code as a PNG – shown on the payment page, and downloadable from the admin to attach in WhatsApp."""
+    import io
+
+    import qrcode
+
+    order, site = _order_from_pay_token(token), SiteSettings.load()
+    if not site.upi_id:
+        raise Http404
+    image = qrcode.make(order.upi_link(site), box_size=10, border=3)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    response = HttpResponse(buffer.getvalue(), content_type="image/png")
+    if "download" in request.GET:
+        response["Content-Disposition"] = f'attachment; filename="{order.number}-upi-qr.png"'
+    return response
 
 
 def favourites(request):

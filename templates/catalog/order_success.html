@@ -6,7 +6,18 @@
   <div class="container narrow center">
     <div class="success-icon">✓</div>
     <h1>Thank you, {{ order.name }}!</h1>
-    <p class="lead">Your order <strong>{{ order.number }}</strong> has been placed. {% if order.payment_status == "paid" %}Your payment was successful. {% endif %}We'll call you on {{ order.phone }} to confirm delivery.</p>
+    <p class="lead">Your order <strong>{{ order.number }}</strong> has been placed. {% if order.payment_status == "paid" %}Your payment was successful. {% endif %}{% if order.payment_status != "unpaid" %}We'll call you on {{ order.phone }} to confirm delivery.{% endif %}</p>
+    {% if order.payment_status == "unpaid" %}
+    <div class="upi-steps">
+      <h2>One more step: pay by UPI</h2>
+      <ol>
+        <li>Tap the button below to send your order to us on WhatsApp.</li>
+        <li>We'll reply with a <strong>UPI QR code for ₹{{ order.total|floatformat:"-2"|intcomma }}</strong>.</li>
+        <li>Scan it with any UPI app (GPay, PhonePe, Paytm…) – we'll confirm and ship your order.</li>
+      </ol>
+      <a href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn btn-whatsapp">💬 Send order on WhatsApp</a>
+    </div>
+    {% endif %}
     <div class="summary left">
       <ul class="summary-items">
         {% for item in order.items.all %}<li><span>{{ item.quantity }} × {{ item.product_name }}</span><span>₹{{ item.line_total|floatformat:"-2"|intcomma }}</span></li>{% endfor %}
@@ -16,7 +27,7 @@
     </div>
     {% if user.is_authenticated %}<p class="muted">You can track this order any time in <a href="{% url 'catalog:account' %}">My account</a>.</p>{% endif %}
     <p>
-      {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn">💬 Questions? Chat with us</a>{% endif %}
+      {% if site.whatsapp and order.payment_status != "unpaid" %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn">💬 Questions? Chat with us</a>{% endif %}
       <a href="{% url 'catalog:product_list' %}" class="btn{% if site.whatsapp %} btn-outline{% endif %}">Continue shopping</a>
     </p>
   </div>
