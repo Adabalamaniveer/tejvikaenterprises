@@ -14,9 +14,8 @@
       <a id="wa-send" href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">💬 Send order on WhatsApp</a>
       <p class="muted small" id="wa-opening" hidden>Opening WhatsApp…</p>
       <h2 class="upi-step2">2. Pay ₹{{ order.total|floatformat:"-2"|intcomma }} by UPI</h2>
-      <p>Tap the QR link in the WhatsApp chat, or scan this code with GPay, PhonePe, Paytm or any UPI app – the amount is filled in.</p>
-      <img class="upi-qr" src="{% url 'catalog:upi_qr' pay_token %}" alt="UPI QR code to pay ₹{{ order.total|floatformat:'-2' }}" width="240" height="240">
-      <p class="center"><a class="btn btn-outline" href="{{ upi_link }}">Pay with a UPI app on this phone</a></p>
+      <p>Tap your payment app below, or scan the QR code – the amount is filled in. You can also tap the QR link in the WhatsApp chat later.</p>
+      {% include "catalog/_upi_apps.html" with token=pay_token %}
     </div>
     <script>
     (function () {

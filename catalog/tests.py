@@ -351,6 +351,12 @@ class UpiWhatsAppPaymentTests(TestCase):
         self.assertTrue(SentMessage.objects.exists() or order.alert_log)  # shop alerts still go out
 
         pay = self.client.get(reverse("catalog:upi_pay", args=[order.pay_token]))
+        # One-tap buttons for each UPI app: an Android intent for that exact app, and the iPhone link where there is one.
+        self.assertContains(pay, "intent://pay?pa=tejvika%40okaxis&amp;pn=")
+        self.assertContains(pay, "package=com.phonepe.app;end")
+        self.assertContains(pay, 'data-ios="gpay://upi/pay?pa=tejvika%40okaxis')
+        self.assertContains(pay, "package=com.whatsapp;end")
+        self.assertContains(pay, "?download=1")
         self.assertContains(pay, "Pay ₹198")
         self.assertContains(pay, f'property="og:image" content="http://testserver/pay/{order.pay_token}/qr.png"')  # QR preview in WhatsApp
         self.assertContains(pay, "upi://pay?pa=tejvika%40okaxis&amp;pn=Tejvika+Enterprises&amp;am=198.00&amp;cu=INR&amp;tn=Order+TJ00001")

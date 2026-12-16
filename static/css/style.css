@@ -329,3 +329,8 @@ body.modal-open { overflow: hidden; }
 .footer-policies { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-top: 18px; font-size: .9rem; }
 .footer-policies a { color: rgba(255, 255, 255, .85); text-decoration: none; }
 .footer-policies a:hover { color: #fff; text-decoration: underline; }
+
+/* One button per UPI app on the payment pages. */
+.upi-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 14px 0; }
+.upi-apps .upi-app { text-align: center; padding-left: 10px; padding-right: 10px; }
+.upi-apps [hidden] { display: none; }

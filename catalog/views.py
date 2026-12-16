@@ -297,8 +297,9 @@ def order_success(request):
     context = {"order": order}
     if order.payment_status == Order.Payment.UNPAID:
         pay_url = request.build_absolute_uri(reverse("catalog:upi_pay", args=[order.pay_token]))
+        upi_link = order.upi_link(SiteSettings.load())
         context.update(whatsapp_text=order_whatsapp_text(order, pay_url), pay_token=order.pay_token,
-                       upi_link=order.upi_link(SiteSettings.load()))
+                       upi_link=upi_link, upi_apps=upi_apps(upi_link))
     else:
         context["whatsapp_text"] = f"Hi, I have a question about my order {order.number}."
     return render(request, "catalog/order_success.html", context)
@@ -311,6 +312,24 @@ def order_whatsapp_text(order, pay_url):
     return (f"Hi Tejvika, I placed order {order.number}.\n{items}\nTotal: {rupees(order.total)}\n"
             f"Name: {order.name}\nPhone: {order.phone}\nAddress: {order.address}, {order.city} - {order.pincode}\n\n"
             f"Pay {rupees(order.total)} by UPI – QR code: {pay_url}")
+
+
+# UPI apps a customer can pay with: (name, Android package, iPhone link prefix or "" if the app has none).
+# On Android an intent:// link opens that exact app (or its Play Store page); on iPhone each app has its own scheme.
+UPI_APPS = [
+    ("Google Pay", "com.google.android.apps.nbu.paisa.user", "gpay://upi/pay?"),
+    ("PhonePe", "com.phonepe.app", "phonepe://pay?"),
+    ("Paytm", "net.one97.paytm", "paytmmp://pay?"),
+    ("CRED", "com.dreamplug.androidapp", "credpay://upi/pay?"),
+    ("WhatsApp Pay", "com.whatsapp", ""),
+]
+
+
+def upi_apps(upi_link):
+    """Buttons that open the payment for this exact amount straight in GPay, PhonePe, Paytm, CRED or WhatsApp Pay."""
+    query = upi_link.split("?", 1)[1]
+    return [{"name": name, "android": f"intent://pay?{query}#Intent;scheme=upi;package={package};end",
+             "ios": f"{ios}{query}" if ios else ""} for name, package, ios in UPI_APPS]
 
 
 def _order_from_pay_token(token):
@@ -328,7 +347,9 @@ def upi_pay(request, token):
     order, site = _order_from_pay_token(token), SiteSettings.load()
     if not site.upi_id:
         raise Http404
-    return render(request, "catalog/upi_pay.html", {"order": order, "upi_link": order.upi_link(site), "token": token})
+    upi_link = order.upi_link(site)
+    return render(request, "catalog/upi_pay.html",
+                  {"order": order, "upi_link": upi_link, "upi_apps": upi_apps(upi_link), "token": token})
 
 
 def upi_qr(request, token):

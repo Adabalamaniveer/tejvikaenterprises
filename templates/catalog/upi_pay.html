@@ -13,9 +13,8 @@
     {% else %}
       <h1>Pay ₹{{ order.total|floatformat:"-2"|intcomma }}</h1>
       <p class="lead">for order <strong>{{ order.number }}</strong> to {{ site.company_name }}</p>
-      <img class="upi-qr" src="{% url 'catalog:upi_qr' token %}" alt="UPI QR code to pay ₹{{ order.total|floatformat:'-2' }}" width="280" height="280">
-      <p class="muted">Scan with GPay, PhonePe, Paytm or any UPI app. The amount is filled in for you.</p>
-      <p><a class="btn" href="{{ upi_link }}">Pay with a UPI app on this phone</a></p>
+      <p class="muted">Tap your payment app, or scan the QR code. The amount is filled in for you.</p>
+      {% include "catalog/_upi_apps.html" %}
       <p class="muted small">UPI ID: <strong>{{ site.upi_id }}</strong></p>
       {% if site.whatsapp %}<p class="muted small">After paying, send us the screenshot on <a href="https://wa.me/{{ site.whatsapp }}?text={{ 'Hi Tejvika, I have paid for order '|urlencode:'' }}{{ order.number }}" target="_blank" rel="noopener">WhatsApp</a>.</p>{% endif %}
     {% endif %}

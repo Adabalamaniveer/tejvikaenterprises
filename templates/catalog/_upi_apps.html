@@ -1,0 +1,35 @@
+{# Pay buttons for each UPI app, the QR code, and a button to save the QR image to the phone. Needs order, token, upi_link, upi_apps. #}
+<div class="upi-apps" data-upi-apps>
+  {% for app in upi_apps %}<a class="btn btn-outline upi-app" href="{{ app.android }}" data-ios="{{ app.ios }}">{{ app.name }}</a>{% endfor %}
+  <a class="btn btn-outline upi-app" href="{{ upi_link }}">Other UPI app</a>
+</div>
+<img class="upi-qr" src="{% url 'catalog:upi_qr' token %}" alt="UPI QR code to pay ₹{{ order.total|floatformat:'-2' }}" width="280" height="280">
+<p class="center"><a class="btn btn-outline" href="{% url 'catalog:upi_qr' token %}?download=1" data-save-qr data-filename="{{ order.number }}-upi-qr.png">⬇ Save QR image</a></p>
+<p class="muted small center">Saved the QR? Open GPay, PhonePe or Paytm → Scan → choose the photo from your gallery.</p>
+<script>
+(function () {
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var android = /Android/.test(ua), box = document.querySelector("[data-upi-apps]");
+  if (!android && !ios) { box.hidden = true; }  // On a computer: scan the QR with the phone instead.
+  if (ios) {
+    // iPhone has no Android intents: use each app's own link, and hide apps that have none (WhatsApp Pay).
+    box.querySelectorAll("[data-ios]").forEach(function (a) {
+      if (a.dataset.ios) { a.href = a.dataset.ios; } else { a.hidden = true; }
+    });
+  }
+  // On phones, share the image so it can go to Photos / Gallery or a WhatsApp chat; otherwise it just downloads.
+  // The image is fetched in advance because phones only allow sharing straight after the tap.
+  var save = document.querySelector("[data-save-qr]"), file = null;
+  if (navigator.canShare && window.File) {
+    fetch(save.href).then(function (r) { return r.blob(); }).then(function (blob) {
+      var f = new File([blob], save.dataset.filename, {type: "image/png"});
+      if (navigator.canShare({files: [f]})) { file = f; }
+    }).catch(function () {});
+  }
+  save.addEventListener("click", function (event) {
+    if (!file) return;
+    event.preventDefault();
+    navigator.share({files: [file], title: "UPI QR code"}).catch(function () {});
+  });
+})();
+</script>
