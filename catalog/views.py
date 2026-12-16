@@ -17,7 +17,7 @@ from .accounts import details_complete, details_url, profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
-from .models import Category, HomeSlide, Order, PolicyPage, OrderItem, Product, SiteSettings
+from .models import Category, HomeSlide, Order, PaymentAppTap, PolicyPage, OrderItem, Product, SiteSettings
 from .notifications import notify_new_order, rupees
 
 logger = logging.getLogger(__name__)
@@ -191,7 +191,7 @@ def checkout(request):
                 if online:
                     order.payment_method, order.payment_status = "Online (Razorpay)", Order.Payment.PENDING
                 elif upi:
-                    order.payment_method, order.payment_status = "UPI (QR on WhatsApp)", Order.Payment.UNPAID
+                    order.payment_method, order.payment_status = "UPI (QR)", Order.Payment.UNPAID
                 # Remember the delivery address for next time.
                 profile.address, profile.city, profile.pincode = order.address, order.city, order.pincode
                 profile.save()
@@ -296,22 +296,10 @@ def order_success(request):
     order = get_object_or_404(Order.objects.prefetch_related("items"), pk=request.session.get("last_order"))
     context = {"order": order}
     if order.payment_status == Order.Payment.UNPAID:
-        pay_url = request.build_absolute_uri(reverse("catalog:upi_pay", args=[order.pay_token]))
         upi_link = order.upi_link(SiteSettings.load())
-        context.update(whatsapp_text=order_whatsapp_text(order, pay_url), pay_token=order.pay_token,
-                       upi_link=upi_link, upi_apps=upi_apps(upi_link))
-    else:
-        context["whatsapp_text"] = f"Hi, I have a question about my order {order.number}."
+        context.update(pay_token=order.pay_token, upi_link=upi_link, upi_apps=upi_apps(upi_link))
+    context["whatsapp_text"] = f"Hi, I have a question about my order {order.number}."
     return render(request, "catalog/order_success.html", context)
-
-
-def order_whatsapp_text(order, pay_url):
-    """The message a UPI customer sends the shop on WhatsApp – with the link to the QR code for the exact amount,
-    which WhatsApp shows as a preview of the QR image."""
-    items = "\n".join(f"• {item.quantity} × {item.product_name}" for item in order.items.all())
-    return (f"Hi Tejvika, I placed order {order.number}.\n{items}\nTotal: {rupees(order.total)}\n"
-            f"Name: {order.name}\nPhone: {order.phone}\nAddress: {order.address}, {order.city} - {order.pincode}\n\n"
-            f"Pay {rupees(order.total)} by UPI – QR code: {pay_url}")
 
 
 # UPI apps a customer can pay with: (name, Android package, iPhone link prefix or "" if the app has none).
@@ -350,6 +338,20 @@ def upi_pay(request, token):
     upi_link = order.upi_link(site)
     return render(request, "catalog/upi_pay.html",
                   {"order": order, "upi_link": upi_link, "upi_apps": upi_apps(upi_link), "token": token})
+
+
+@csrf_exempt  # the signed token already proves which order this is; nothing but the log is written
+@require_POST
+def upi_app_tap(request, token):
+    """Logs which payment app button the customer tapped (sent in the background from the payment page)."""
+    order = _order_from_pay_token(token)
+    app, device = request.POST.get("app", "")[:40], request.POST.get("device", "")[:20]
+    if not app:
+        return HttpResponseBadRequest()
+    PaymentAppTap.objects.create(order=order, app=app, device=device,
+                                 user_agent=request.META.get("HTTP_USER_AGENT", "")[:300])
+    logger.info("Order %s: customer tapped %s (%s)", order.number, app, device or "unknown device")
+    return HttpResponse(status=204)
 
 
 def upi_qr(request, token):

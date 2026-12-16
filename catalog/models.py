@@ -465,6 +465,23 @@ class SentMessage(models.Model):
         return f"{self.channel} to {self.recipient or '—'}"
 
 
+class PaymentAppTap(models.Model):
+    """A customer tapped a payment app button (GPay, PhonePe, …) or saved the QR on an order's payment page."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="payment_taps")
+    app = models.CharField(max_length=40)
+    device = models.CharField(max_length=20, blank=True, help_text="Android, iPhone or Computer")
+    user_agent = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "payment app tap"
+
+    def __str__(self):
+        return f"{self.app} – order {self.order.number}"
+
+
 class PolicyPage(models.Model):
     """Terms & conditions, privacy, refund and shipping policies – edited in the admin, linked in the footer.
 

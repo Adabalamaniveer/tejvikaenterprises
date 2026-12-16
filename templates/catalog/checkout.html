@@ -11,7 +11,7 @@
       {{ form.as_div }}
       <p class="muted small">
         {% if "online" in pay_options %}Online payments are processed securely by Razorpay. {% endif %}
-        {% if "upi" in pay_options %}For UPI, you'll send us your order on WhatsApp and we'll reply with a QR code for the exact amount. {% endif %}
+        {% if "upi" in pay_options %}For UPI, the next page shows a QR code and buttons for your payment app, with the exact amount filled in. {% endif %}
         {% if "cod" in pay_options %}For cash on delivery, please keep the exact amount ready – we'll call you to confirm your order.{% endif %}
       </p>
       <p class="muted small">By placing your order you agree to our <a href="{% url 'catalog:policy' 'terms' %}" target="_blank">Terms &amp; Conditions</a> and <a href="{% url 'catalog:policy' 'refund-cancellation' %}" target="_blank">Refund &amp; Cancellation Policy</a>. All sales are final – we don't accept returns.</p>

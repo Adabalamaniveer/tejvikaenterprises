@@ -20,7 +20,7 @@ class CheckoutForm(forms.ModelForm):
     PAY_ONLINE, PAY_UPI, PAY_COD = "online", "upi", "cod"
     payment = forms.ChoiceField(label="Payment", widget=forms.RadioSelect, choices=[
         (PAY_ONLINE, "Pay online – UPI, cards, net banking (Razorpay)"),
-        (PAY_UPI, "Pay by UPI – we'll send you a QR code on WhatsApp"),
+        (PAY_UPI, "Pay by UPI – GPay, PhonePe, Paytm, CRED or any UPI app"),
         (PAY_COD, "Cash on delivery"),
     ])
 

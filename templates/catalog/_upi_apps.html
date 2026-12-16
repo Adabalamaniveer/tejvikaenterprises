@@ -1,15 +1,16 @@
 {# Pay buttons for each UPI app, the QR code, and a button to save the QR image to the phone. Needs order, token, upi_link, upi_apps. #}
 <div class="upi-apps" data-upi-apps>
-  {% for app in upi_apps %}<a class="btn btn-outline upi-app" href="{{ app.android }}" data-ios="{{ app.ios }}">{{ app.name }}</a>{% endfor %}
-  <a class="btn btn-outline upi-app" href="{{ upi_link }}">Other UPI app</a>
+  {% for app in upi_apps %}<a class="btn btn-outline upi-app" href="{{ app.android }}" data-ios="{{ app.ios }}" data-app="{{ app.name }}">{{ app.name }}</a>{% endfor %}
+  <a class="btn btn-outline upi-app" href="{{ upi_link }}" data-app="Other UPI app">Other UPI app</a>
 </div>
 <img class="upi-qr" src="{% url 'catalog:upi_qr' token %}" alt="UPI QR code to pay ₹{{ order.total|floatformat:'-2' }}" width="280" height="280">
-<p class="center"><a class="btn btn-outline" href="{% url 'catalog:upi_qr' token %}?download=1" data-save-qr data-filename="{{ order.number }}-upi-qr.png">⬇ Save QR image</a></p>
+<p class="center"><a class="btn btn-outline" href="{% url 'catalog:upi_qr' token %}?download=1" data-save-qr data-app="Saved QR image" data-filename="{{ order.number }}-upi-qr.png">⬇ Save QR image</a></p>
 <p class="muted small center">Saved the QR? Open GPay, PhonePe or Paytm → Scan → choose the photo from your gallery.</p>
 <script>
 (function () {
   var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var android = /Android/.test(ua), box = document.querySelector("[data-upi-apps]");
+  var device = android ? "Android" : ios ? "iPhone" : "Computer";
   if (!android && !ios) { box.hidden = true; }  // On a computer: scan the QR with the phone instead.
   if (ios) {
     // iPhone has no Android intents: use each app's own link, and hide apps that have none (WhatsApp Pay).
@@ -17,6 +18,15 @@
       if (a.dataset.ios) { a.href = a.dataset.ios; } else { a.hidden = true; }
     });
   }
+  // Log every payment app tap for the shop (Payment app taps in the admin). sendBeacon still delivers while the app opens.
+  document.querySelectorAll("[data-app]").forEach(function (a) {
+    a.addEventListener("click", function () {
+      var data = new FormData();
+      data.append("app", a.dataset.app);
+      data.append("device", device);
+      try { navigator.sendBeacon("{% url 'catalog:upi_app_tap' token %}", data); } catch (e) {}
+    });
+  });
   // On phones, share the image so it can go to Photos / Gallery or a WhatsApp chat; otherwise it just downloads.
   // The image is fetched in advance because phones only allow sharing straight after the tap.
   var save = document.querySelector("[data-save-qr]"), file = null;

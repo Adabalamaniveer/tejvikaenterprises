@@ -32,6 +32,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | Logo, tagline, home page heading & intro | **Site settings** → Branding / Home page. |
 | Delivery charge & free-delivery amount | **Site settings** → Delivery. |
 | Order alerts sent | **Sent messages** – every WhatsApp, Telegram, Google Sheet and email alert, with ✅ sent / ❌ failed and the exact error. |
+| Which app customers paid with | **Payment app taps** – every GPay / PhonePe / Paytm / CRED / WhatsApp Pay button tapped on the UPI payment page, per order (also shown at the bottom of each order). |
 | WhatsApp message text | **WhatsApp templates** – edit the text with placeholders like `{customer_name}`, then **Submit to Meta for approval** and **Check status at Meta**. |
 | Customer orders | **Orders** – change status (New → Confirmed → Shipped → Delivered) from the list. **💬 Message** opens WhatsApp with a confirmation for the customer. |
 | FSSAI number (footer) | **Site settings** → Contact details. |

@@ -27,6 +27,7 @@ urlpatterns = [
     path("order-placed/", views.order_success, name="order_success"),
     path("pay/<str:token>/", views.upi_pay, name="upi_pay"),
     path("pay/<str:token>/qr.png", views.upi_qr, name="upi_qr"),
+    path("pay/<str:token>/tap/", views.upi_app_tap, name="upi_app_tap"),
     path("account/", accounts.account, name="account"),
     path("account/details/", accounts.account_details, name="account_details"),
     path("account/login/", accounts.login_view, name="login"),

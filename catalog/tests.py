@@ -340,14 +340,13 @@ class UpiWhatsAppPaymentTests(TestCase):
         self.assertContains(page, "Cash on delivery")
         response = self.checkout("upi")
         order = Order.objects.get()
-        self.assertEqual((order.payment_status, order.payment_method), ("unpaid", "UPI (QR on WhatsApp)"))
-        self.assertContains(response, "Send order on WhatsApp")
-        self.assertContains(response, "https://wa.me/919848637369?text=Hi%20Tejvika%2C%20I%20placed%20order%20TJ00001")
-        self.assertContains(response, "2. Pay ₹198 by UPI")
+        self.assertEqual((order.payment_status, order.payment_method), ("unpaid", "UPI (QR)"))
+        # The customer stays on the website: payment section straight away, no WhatsApp redirect.
+        self.assertContains(response, "Pay ₹198 by UPI")
+        self.assertNotContains(response, "Send order on WhatsApp")
+        self.assertNotContains(response, "window.location.href = document.getElementById")
         self.assertContains(response, reverse("catalog:upi_qr", args=[order.pay_token]))  # QR shown on the page
-        # The WhatsApp message carries the QR payment link for the exact amount, and opens by itself.
-        self.assertContains(response, "Pay%20%E2%82%B9198%20by%20UPI%20%E2%80%93%20QR%20code%3A%20http%3A%2F%2Ftestserver%2Fpay%2F")
-        self.assertContains(response, 'window.location.href = document.getElementById("wa-send").href')
+        self.assertContains(response, 'data-app="PhonePe"')
         self.assertTrue(SentMessage.objects.exists() or order.alert_log)  # shop alerts still go out
 
         pay = self.client.get(reverse("catalog:upi_pay", args=[order.pay_token]))
@@ -364,8 +363,21 @@ class UpiWhatsAppPaymentTests(TestCase):
         self.assertEqual((qr.status_code, qr["Content-Type"]), (200, "image/png"))
         self.assertEqual(self.client.get(reverse("catalog:upi_pay", args=["forged-token"])).status_code, 404)
 
+        # Each payment app tap is logged against the order.
+        tap_url = reverse("catalog:upi_app_tap", args=[order.pay_token])
+        with self.assertLogs("catalog.views", "INFO") as logs:
+            self.assertEqual(self.client.post(tap_url, {"app": "PhonePe", "device": "Android"}).status_code, 204)
+        self.assertIn("Order TJ00001: customer tapped PhonePe (Android)", logs.output[0])
+        self.assertEqual(list(order.payment_taps.values_list("app", "device")), [("PhonePe", "Android")])
+        self.assertEqual(self.client.post(tap_url, {}).status_code, 400)
+        self.assertEqual(self.client.get(tap_url).status_code, 405)
+        self.assertEqual(self.client.post(reverse("catalog:upi_app_tap", args=["forged"]), {"app": "x"}).status_code, 404)
+
         self.client.force_login(User.objects.create_superuser("boss", password="x"))
-        self.assertContains(self.client.get(reverse("admin:catalog_order_change", args=[order.pk])), "Send payment QR on WhatsApp")
+        change = self.client.get(reverse("admin:catalog_order_change", args=[order.pk]))
+        self.assertContains(change, "Send payment QR on WhatsApp")
+        self.assertContains(change, "Payment app taps")
+        self.assertContains(self.client.get(reverse("admin:catalog_paymentapptap_changelist")), "PhonePe")
         send = self.client.get(reverse("admin:catalog_order_send_upi_qr", args=[order.pk]))
         self.assertTrue(send["Location"].startswith("https://wa.me/919876543210?text=Hi%20Asha"))
         self.assertIn("http%3A//testserver/pay/", send["Location"])
@@ -379,7 +391,7 @@ class UpiWhatsAppPaymentTests(TestCase):
         page = self.client.get(reverse("catalog:checkout"))
         self.assertNotContains(page, "Cash on delivery")
         self.assertNotContains(page, "cash on delivery")  # the note under the options only mentions what's offered
-        self.assertContains(page, "reply with a QR code")
+        self.assertContains(page, "buttons for your payment app")
         self.assertContains(self.checkout("cod"), "Select a valid choice")
         SiteSettings.objects.filter(pk=1).update(upi_id="")  # nothing else left: fall back to cash on delivery
         self.assertContains(self.client.get(reverse("catalog:checkout")), "Cash on delivery")

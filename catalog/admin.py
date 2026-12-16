@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
-from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, PolicyPage, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
+from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, PaymentAppTap, PolicyPage, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
 from . import notifications
 from .notifications import describe_error, rupees, test_alert_channels
 
@@ -187,6 +187,46 @@ class OrderItemInline(admin.TabularInline):
         return False
 
 
+class PaymentAppTapInline(admin.TabularInline):
+    model = PaymentAppTap
+    fields = ["created_at", "app", "device"]
+    readonly_fields = fields
+    extra = 0
+    can_delete = False
+    verbose_name_plural = "Payment app taps (which app the customer tried to pay with)"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PaymentAppTap)
+class PaymentAppTapAdmin(admin.ModelAdmin):
+    """Every payment app button customers tapped on the payment page. Nothing here can be edited."""
+
+    list_display = ["created_at", "app", "device", "order_link", "order_paid"]
+    list_filter = ["app", "device", "created_at"]
+    search_fields = ["app", "order__id", "order__name", "order__phone"]
+    date_hierarchy = "created_at"
+    fields = ["created_at", "app", "device", "order_link", "order_paid", "user_agent"]
+    readonly_fields = fields
+    list_per_page = 50
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Order", ordering="order")
+    def order_link(self, obj):
+        return format_html('<a href="{}">{} – {}</a>', reverse("admin:catalog_order_change", args=[obj.order_id]),
+                           obj.order.number, obj.order.name)
+
+    @admin.display(description="Payment")
+    def order_paid(self, obj):
+        return obj.order.get_payment_status_display()
+
+
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = ["number", "name", "phone", "whatsapp_customer", "city", "total", "payment_status", "status", "created_at"]
@@ -198,7 +238,7 @@ class OrderAdmin(admin.ModelAdmin):
     fields = ["number", "status", "user", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
               "subtotal", "delivery_charge", "total", "payment_method", "payment_status", "upi_payment", "razorpay_order_id",
               "razorpay_payment_id", "created_at", "alerts"]
-    inlines = [OrderItemInline]
+    inlines = [OrderItemInline, PaymentAppTapInline]
     actions = ["mark_paid"]
 
     @admin.action(description="Mark selected as paid (UPI / cash received)")

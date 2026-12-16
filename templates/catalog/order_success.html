@@ -9,23 +9,10 @@
     <p class="lead">Your order <strong>{{ order.number }}</strong> has been placed. {% if order.payment_status == "paid" %}Your payment was successful. {% endif %}{% if order.payment_status != "unpaid" %}We'll call you on {{ order.phone }} to confirm delivery.{% endif %}</p>
     {% if order.payment_status == "unpaid" %}
     <div class="upi-steps">
-      <h2>1. Send your order on WhatsApp</h2>
-      <p>WhatsApp opens with your order and the payment QR link already typed in – just tap <strong>Send</strong>.</p>
-      <a id="wa-send" href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">💬 Send order on WhatsApp</a>
-      <p class="muted small" id="wa-opening" hidden>Opening WhatsApp…</p>
-      <h2 class="upi-step2">2. Pay ₹{{ order.total|floatformat:"-2"|intcomma }} by UPI</h2>
-      <p>Tap your payment app below, or scan the QR code – the amount is filled in. You can also tap the QR link in the WhatsApp chat later.</p>
+      <h2>Pay ₹{{ order.total|floatformat:"-2"|intcomma }} by UPI</h2>
+      <p>We've received your order. Tap your payment app below, or scan the QR code – the amount is filled in. We'll confirm on {{ order.phone }} once the payment arrives.</p>
       {% include "catalog/_upi_apps.html" with token=pay_token %}
     </div>
-    <script>
-    (function () {
-      // Open WhatsApp with the order typed in, once per order (not again on refresh).
-      var key = "tejvika_wa_sent_{{ order.pk }}";
-      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (e) { return; }
-      document.getElementById("wa-opening").hidden = false;
-      setTimeout(function () { window.location.href = document.getElementById("wa-send").href; }, 1500);
-    })();
-    </script>
     {% endif %}
     <div class="summary left">
       <ul class="summary-items">
@@ -36,7 +23,7 @@
     </div>
     {% if user.is_authenticated %}<p class="muted">You can track this order any time in <a href="{% url 'catalog:account' %}">My account</a>.</p>{% endif %}
     <p>
-      {% if site.whatsapp and order.payment_status != "unpaid" %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn">💬 Questions? Chat with us</a>{% endif %}
+      {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ whatsapp_text|urlencode:'' }}" target="_blank" rel="noopener" class="btn">💬 Questions? Chat with us</a>{% endif %}
       <a href="{% url 'catalog:product_list' %}" class="btn{% if site.whatsapp %} btn-outline{% endif %}">Continue shopping</a>
     </p>
   </div>
