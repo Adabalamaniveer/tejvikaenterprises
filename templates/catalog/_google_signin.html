@@ -1,0 +1,6 @@
+{# "Continue with Google" button – only when GOOGLE_CLIENT_ID is set in Render. The sign-in script is in base.html. #}
+{% if google_client_id %}
+<p class="auth-or">or</p>
+<div class="google-signin"><div class="g_id_signin" data-type="standard" data-theme="outline" data-size="large" data-shape="pill"
+     data-text="{{ google_text|default:'continue_with' }}" data-logo_alignment="left" data-width="300"></div></div>
+{% endif %}

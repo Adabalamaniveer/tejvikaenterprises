@@ -1,3 +1,4 @@
+import json
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -919,3 +920,106 @@ class SeoTests(TestCase):
 
         seeds = import_module("catalog.migrations.0017_seed_category_seo").SEO
         self.assertTrue(all(len(t) <= 70 and len(d) <= 160 for t, d in seeds.values()))
+
+
+class ForgotPasswordAndGoogleTests(TestCase):
+    def setUp(self):
+        SiteSettings.objects.create(email="hello@tejvika.com")
+        self.user = User.objects.create_user("asha@example.com", email="asha@example.com", password="old-pass-123", first_name="Asha")
+        CustomerProfile.objects.create(user=self.user, phone="9876543210", address="1 MG Road", city="Hyderabad", pincode="500001")
+
+    def test_forgot_password_emails_a_link_that_sets_a_new_password(self):
+        from django.core import mail
+
+        self.assertContains(self.client.get(reverse("catalog:login")), reverse("catalog:password_reset"))
+        self.assertContains(self.client.get("/"), "Forgot password?")  # in the log-in pop-up too
+        response = self.client.post(reverse("catalog:password_reset"), {"email": "ASHA@example.com"})
+        self.assertRedirects(response, reverse("catalog:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Hi Asha", mail.outbox[0].body)
+        link = next(line for line in mail.outbox[0].body.splitlines() if "/account/password-reset/" in line).strip()
+        page = self.client.get(link, follow=True)  # Django swaps the token for a session value, then shows the form
+        self.assertContains(page, "Set a new password")
+        done = self.client.post(page.redirect_chain[-1][0], {"new_password1": "brand-new-pass-9", "new_password2": "brand-new-pass-9"})
+        self.assertRedirects(done, reverse("catalog:password_reset_complete"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("brand-new-pass-9"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)  # logged straight in
+        self.client.logout()
+        self.assertContains(self.client.get(link), "Link expired")  # each link works once
+
+    def test_unknown_email_gets_the_same_answer_but_no_email(self):
+        from django.core import mail
+
+        response = self.client.post(reverse("catalog:password_reset"), {"email": "nobody@example.com"})
+        self.assertRedirects(response, reverse("catalog:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_google_button_only_when_client_id_is_set(self):
+        self.assertNotContains(self.client.get(reverse("catalog:login")), "accounts.google.com/gsi/client")
+        with self.settings(GOOGLE_CLIENT_ID="abc.apps.googleusercontent.com"):
+            page = self.client.get(reverse("catalog:login"))
+            self.assertContains(page, "accounts.google.com/gsi/client")
+            self.assertContains(page, 'data-client_id="abc.apps.googleusercontent.com"')
+            self.assertContains(page, 'class="g_id_signin"')
+
+    def google_post(self, info, next_url="/cart/"):
+        from unittest import mock
+
+        with self.settings(GOOGLE_CLIENT_ID="abc.apps.googleusercontent.com"), \
+                mock.patch("catalog.accounts.verify_google_credential", return_value=info):
+            return self.client.post(reverse("catalog:google_login"), {"credential": "token", "next": next_url})
+
+    def test_google_logs_in_existing_account_or_creates_one(self):
+        response = self.google_post({"email": "Asha@Example.com", "name": "Asha G"})
+        self.assertRedirects(response, "/cart/", fetch_redirect_response=False)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+        self.client.logout()
+
+        response = self.google_post({"email": "ravi@gmail.com", "name": "Ravi Kumar"})
+        ravi = User.objects.get(email="ravi@gmail.com")
+        self.assertEqual(ravi.first_name, "Ravi Kumar")
+        self.assertFalse(ravi.has_usable_password())
+        self.assertTrue(response["Location"].startswith(reverse("catalog:account_details")))  # asks for phone and address
+
+    def test_google_rejected_tokens_and_staff_accounts(self):
+        response = self.google_post(None)
+        self.assertRedirects(response, reverse("catalog:login"), fetch_redirect_response=False)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        User.objects.create_user("boss", email="boss@tejvika.com", password="x", is_staff=True)
+        self.google_post({"email": "boss@tejvika.com", "name": "Boss"})
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_google_token_must_be_for_this_site(self):
+        from unittest import mock
+
+        from .accounts import verify_google_credential
+
+        def google_says(info):
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(info).encode()
+            return mock.patch("urllib.request.urlopen", return_value=response)
+
+        good = {"aud": "abc.apps.googleusercontent.com", "iss": "https://accounts.google.com", "email": "a@b.com", "email_verified": "true"}
+        with self.settings(GOOGLE_CLIENT_ID="abc.apps.googleusercontent.com"), self.assertLogs("catalog.accounts", "WARNING"):
+            with google_says(good):
+                self.assertEqual(verify_google_credential("t")["email"], "a@b.com")
+            with google_says({**good, "aud": "someone-else"}):
+                self.assertIsNone(verify_google_credential("t"))
+            with google_says({**good, "email_verified": "false"}):
+                self.assertIsNone(verify_google_credential("t"))
+
+    def test_checkout_and_details_forms_have_autofill_hints(self):
+        from .forms import CheckoutForm
+
+        html = str(CheckoutForm())
+        for hint in ["name", "tel", "email", "street-address", "address-level2", "postal-code"]:
+            self.assertIn(f'autocomplete="{hint}"', html)
+
+    def test_payment_app_logos(self):
+        from django.contrib.staticfiles import finders
+
+        from .views import UPI_APPS
+
+        for name, logo, *_ in UPI_APPS:
+            self.assertTrue(finders.find(f"img/pay/{logo}"), name)

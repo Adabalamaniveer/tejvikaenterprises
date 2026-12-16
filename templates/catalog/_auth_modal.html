@@ -12,8 +12,10 @@
     <form method="post" action="{% url 'catalog:login' %}" class="form auth-pane" data-auth-pane="login">
       {% csrf_token %}
       {{ popup_login_form.as_div }}
+      <p class="auth-forgot"><a href="{% url 'catalog:password_reset' %}">Forgot password?</a></p>
       <input type="hidden" name="next" value="">
       <button class="btn btn-block" type="submit">Log in</button>
+      {% include "catalog/_google_signin.html" %}
     </form>
     <form method="post" action="{% url 'catalog:signup' %}" class="form auth-pane" data-auth-pane="signup" hidden>
       {% csrf_token %}
@@ -21,6 +23,7 @@
       <input type="hidden" name="next" value="">
       <p class="muted small">By creating an account you agree to our <a href="{% url 'catalog:policy' 'terms' %}" target="_blank">Terms</a> and <a href="{% url 'catalog:policy' 'privacy' %}" target="_blank">Privacy Policy</a>.</p>
       <button class="btn btn-block" type="submit">Create account</button>
+      {% include "catalog/_google_signin.html" with google_text="signup_with" %}
     </form>
     <button type="button" class="auth-skip" data-auth-close>Continue browsing</button>
   </div>

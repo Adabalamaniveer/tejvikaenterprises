@@ -38,7 +38,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | FSSAI number (footer) | **Site settings** → Contact details. |
 | Where order alerts are emailed | **Site settings** → Order alerts (empty = company email). |
 
-Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Customers create an account (name, mobile, email, password) and log in with their email or mobile number + password, then pay online with Razorpay or choose cash on delivery.
+Only products with a **price** that are **in stock** can be added to the cart; others show an "Enquire" button. Customers create an account (name, mobile, email, password) and log in with their email or mobile number + password, then pay online with Razorpay or choose cash on delivery. **Forgot password?** emails a reset link (needs `BREVO_API_KEY`).
 
 Leave **Price** empty to show "Price on request". If **MRP** is higher than the price, the site shows the discount automatically.
 
@@ -66,6 +66,7 @@ Environment variables used:
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS` | New-order alert on Telegram to each chat id (comma-separated) |
 | `GOOGLE_SHEET_URL`, `GOOGLE_SHEET_SECRET` | Adds every order as a row in a Google Sheet – setup steps are in `google_sheet_orders.gs` |
 | `BREVO_API_KEY` | Sends order emails via Brevo (Render's free plan blocks normal SMTP email) |
+| `GOOGLE_CLIENT_ID` | "Sign in with Google" button and Google One Tap on the log-in forms. Google Cloud → APIs & Services → Credentials → OAuth client ID (Web application), with `https://tejvikaenterprises.in` under Authorised JavaScript origins |
 | `DJANGO_FROM_EMAIL` | Sender for order emails; must be verified in Brevo |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Automatic WhatsApp messages through Meta's WhatsApp Cloud API |
 | `WHATSAPP_ALERT_TO` | Shop's WhatsApp number (e.g. `919876543210`) – gets the shop-alert template for every order |

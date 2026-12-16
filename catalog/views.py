@@ -302,22 +302,22 @@ def order_success(request):
     return render(request, "catalog/order_success.html", context)
 
 
-# UPI apps a customer can pay with: (name, Android package, iPhone link prefix or "" if the app has none).
+# UPI apps a customer can pay with: (name, logo in static/img/pay/, Android package, iPhone link prefix or "" if none).
 # On Android an intent:// link opens that exact app (or its Play Store page); on iPhone each app has its own scheme.
 UPI_APPS = [
-    ("Google Pay", "com.google.android.apps.nbu.paisa.user", "gpay://upi/pay?"),
-    ("PhonePe", "com.phonepe.app", "phonepe://pay?"),
-    ("Paytm", "net.one97.paytm", "paytmmp://pay?"),
-    ("CRED", "com.dreamplug.androidapp", "credpay://upi/pay?"),
-    ("WhatsApp Pay", "com.whatsapp", ""),
+    ("Google Pay", "gpay.svg", "com.google.android.apps.nbu.paisa.user", "gpay://upi/pay?"),
+    ("PhonePe", "phonepe.svg", "com.phonepe.app", "phonepe://pay?"),
+    ("Paytm", "paytm.svg", "net.one97.paytm", "paytmmp://pay?"),
+    ("CRED", "cred.svg", "com.dreamplug.androidapp", "credpay://upi/pay?"),
+    ("WhatsApp Pay", "whatsapp.svg", "com.whatsapp", ""),
 ]
 
 
 def upi_apps(upi_link):
     """Buttons that open the payment for this exact amount straight in GPay, PhonePe, Paytm, CRED or WhatsApp Pay."""
     query = upi_link.split("?", 1)[1]
-    return [{"name": name, "android": f"intent://pay?{query}#Intent;scheme=upi;package={package};end",
-             "ios": f"{ios}{query}" if ios else ""} for name, package, ios in UPI_APPS]
+    return [{"name": name, "logo": f"img/pay/{logo}", "android": f"intent://pay?{query}#Intent;scheme=upi;package={package};end",
+             "ios": f"{ios}{query}" if ios else ""} for name, logo, package, ios in UPI_APPS]
 
 
 def _order_from_pay_token(token):

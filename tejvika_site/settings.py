@@ -163,6 +163,9 @@ if os.environ.get("CLOUDINARY_URL"):
 # DJANGO_FROM_EMAIL must be a sender address verified in Brevo, e.g. "Tejvika Enterprises <orders@example.com>".
 DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_FROM_EMAIL", "Tejvika Enterprises <webmaster@localhost>")
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+# "Sign in with Google" (and Google One Tap) – an OAuth client ID from Google Cloud. Empty = no Google button.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24  # password reset links work for one day
 if BREVO_API_KEY:
     EMAIL_BACKEND = "catalog.mail.BrevoEmailBackend"
 elif DEBUG:

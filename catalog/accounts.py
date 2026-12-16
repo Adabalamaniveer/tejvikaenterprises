@@ -3,7 +3,14 @@
 A new customer (or one without delivery details) completes "Account details" before carrying on to wherever
 they were going (e.g. checkout). Staff log in to /admin/ with their username and password as before.
 """
+import json
+import logging
+import urllib.error
+import urllib.parse
+import urllib.request
+
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import login_required
@@ -15,6 +22,7 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from .models import CustomerProfile, Order, mobile_digits
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def profile_for(user):
@@ -133,14 +141,56 @@ def signup(request):
     return render(request, "catalog/signup.html", {"form": form, "next": next_url})
 
 
+def verify_google_credential(credential):
+    """Checks a "Sign in with Google" ID token with Google and returns its details, or None if it isn't valid for us."""
+    try:
+        url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": credential})
+        with urllib.request.urlopen(url, timeout=10) as response:  # Google rejects expired or forged tokens
+            info = json.load(response)
+    except (urllib.error.URLError, ValueError) as error:
+        logger.warning("Google sign-in token rejected: %s", error)
+        return None
+    if (info.get("aud") != settings.GOOGLE_CLIENT_ID or info.get("iss") not in ("accounts.google.com", "https://accounts.google.com")
+            or info.get("email_verified") not in ("true", True) or not info.get("email")):
+        logger.warning("Google sign-in token not for this site or email not verified")
+        return None
+    return info
+
+
+def google_login(request):
+    """Sign in with Google: logs in the account with that Google email, or creates one (then asks for phone and address)."""
+    login_page = reverse("catalog:login")
+    if request.method != "POST" or not settings.GOOGLE_CLIENT_ID:
+        return redirect(login_page)
+    next_url = _next_url(request, "")
+    info = verify_google_credential(request.POST.get("credential", ""))
+    if not info:
+        messages.error(request, "Google sign-in didn't work. Please try again, or log in with your password.")
+        return redirect(login_page)
+    email = info["email"].strip().lower()
+    user = User.objects.filter(email__iexact=email).first() or User.objects.filter(username__iexact=email).first()
+    if user and (user.is_staff or not user.is_active):
+        # Staff accounts can open the admin, so they keep using their password only.
+        messages.error(request, "Please log in to this account with your password.")
+        return redirect(login_page)
+    if user:
+        return _logged_in(request, user, next_url, f"Welcome back, {user.first_name or 'there'}!")
+    user = User.objects.create_user(username=email, email=email, first_name=info.get("name", "")[:100])  # no password
+    CustomerProfile.objects.create(user=user)
+    return _logged_in(request, user, next_url, "Your account has been created with Google!")
+
+
 class ProfileForm(forms.ModelForm):
-    name = forms.CharField(label="Full name", max_length=100)
+    name = forms.CharField(label="Full name", max_length=100, widget=forms.TextInput(attrs={"autocomplete": "name"}))
 
     class Meta:
         model = CustomerProfile
         fields = ["phone", "address", "city", "pincode"]
         labels = {"phone": "Mobile number"}
-        widgets = {"address": forms.Textarea(attrs={"rows": 3})}
+        widgets = {"phone": forms.TextInput(attrs={"autocomplete": "tel", "inputmode": "tel"}),
+                   "address": forms.Textarea(attrs={"rows": 3, "autocomplete": "street-address"}),
+                   "city": forms.TextInput(attrs={"autocomplete": "address-level2"}),
+                   "pincode": forms.TextInput(attrs={"autocomplete": "postal-code", "inputmode": "numeric"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

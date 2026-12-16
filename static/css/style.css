@@ -332,5 +332,12 @@ body.modal-open { overflow: hidden; }
 
 /* One button per UPI app on the payment pages. */
 .upi-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 14px 0; }
-.upi-apps .upi-app { text-align: center; padding-left: 10px; padding-right: 10px; }
+.upi-apps .upi-app { display: flex; align-items: center; justify-content: center; gap: 8px; padding-left: 10px; padding-right: 10px; }
+.upi-apps .upi-app img { width: 24px; height: 24px; flex: none; }
 .upi-apps [hidden] { display: none; }
+
+/* Forgot password link and Sign in with Google on the log-in forms. */
+.auth-forgot { text-align: right; margin: -6px 0 0; font-size: .88rem; }
+.auth-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .85rem; margin: 4px 0; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid rgba(0, 0, 0, .12); }
+.google-signin { display: flex; justify-content: center; min-height: 44px; }

@@ -8,10 +8,11 @@
       <h1>Log in</h1>
       <p class="muted">Use the email or mobile number and password you signed up with.</p>
       {{ form.as_div }}
+      <p class="auth-forgot"><a href="{% url 'catalog:password_reset' %}">Forgot password?</a></p>
       <input type="hidden" name="next" value="{{ next }}">
       <button class="btn btn-block" type="submit">Log in</button>
       <p class="auth-switch">New here? <a href="{% url 'catalog:signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></p>
-      <p class="auth-switch muted small">Forgot your password? {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}?text={{ 'Hi Tejvika, I forgot my website password.'|urlencode:'' }}" target="_blank" rel="noopener">Message us on WhatsApp</a>{% else %}<a href="{% url 'catalog:contact' %}">Contact us</a>{% endif %} and we'll reset it.</p>
+      {% include "catalog/_google_signin.html" %}
     </form>
   </div>
 </section>

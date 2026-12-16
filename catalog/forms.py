@@ -34,7 +34,14 @@ class CheckoutForm(forms.ModelForm):
         model = Order
         fields = ["name", "phone", "email", "address", "city", "pincode", "notes"]
         labels = {"name": "Full name", "notes": "Order notes (optional)"}
-        widgets = {"address": forms.Textarea(attrs={"rows": 3}), "notes": forms.Textarea(attrs={"rows": 2})}
+        # autocomplete hints let Chrome / Google autofill fill the saved name, phone and address in one tap.
+        widgets = {"name": forms.TextInput(attrs={"autocomplete": "name"}),
+                   "phone": forms.TextInput(attrs={"autocomplete": "tel", "inputmode": "tel"}),
+                   "email": forms.EmailInput(attrs={"autocomplete": "email"}),
+                   "address": forms.Textarea(attrs={"rows": 3, "autocomplete": "street-address"}),
+                   "city": forms.TextInput(attrs={"autocomplete": "address-level2"}),
+                   "pincode": forms.TextInput(attrs={"autocomplete": "postal-code", "inputmode": "numeric"}),
+                   "notes": forms.Textarea(attrs={"rows": 2})}
 
     def clean_phone(self):
         digits = "".join(c for c in self.cleaned_data["phone"] if c.isdigit())

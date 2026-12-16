@@ -1,6 +1,7 @@
+{% load static %}
 {# Pay buttons for each UPI app, the QR code, and a button to save the QR image to the phone. Needs order, token, upi_link, upi_apps. #}
 <div class="upi-apps" data-upi-apps>
-  {% for app in upi_apps %}<a class="btn btn-outline upi-app" href="{{ app.android }}" data-ios="{{ app.ios }}" data-app="{{ app.name }}">{{ app.name }}</a>{% endfor %}
+  {% for app in upi_apps %}<a class="btn btn-outline upi-app" href="{{ app.android }}" data-ios="{{ app.ios }}" data-app="{{ app.name }}"><img src="{% static app.logo %}" alt="" width="24" height="24">{{ app.name }}</a>{% endfor %}
   <a class="btn btn-outline upi-app" href="{{ upi_link }}" data-app="Other UPI app">Other UPI app</a>
 </div>
 <img class="upi-qr" src="{% url 'catalog:upi_qr' token %}" alt="UPI QR code to pay ₹{{ order.total|floatformat:'-2' }}" width="280" height="280">

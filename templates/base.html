@@ -97,5 +97,23 @@
   </a>
   {% endif %}
   {% include "catalog/_auth_modal.html" %}
+  {% if google_client_id %}
+  {# Sign in with Google: One Tap offers the visitor's Google account straight away; buttons are in the log-in forms. #}
+  <form method="post" action="{% url 'catalog:google_login' %}" id="google-login-form" hidden>
+    {% csrf_token %}<input type="hidden" name="credential"><input type="hidden" name="next">
+  </form>
+  <div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="tejvikaGoogleSignIn"
+       data-auto_prompt="true" data-itp_support="true" data-context="signin"></div>
+  <script>
+  function tejvikaGoogleSignIn(response) {
+    var form = document.getElementById("google-login-form");
+    var next = new URLSearchParams(location.search).get("next");
+    form.credential.value = response.credential;
+    form.next.value = next || (location.pathname.indexOf("/account/") === 0 ? "" : location.pathname + location.search);
+    form.submit();
+  }
+  </script>
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  {% endif %}
 </body>
 </html>

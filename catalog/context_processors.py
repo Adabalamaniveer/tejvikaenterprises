@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from .accounts import LoginForm, SignupForm
 from .cart import Cart
 from .favourites import Favourites
@@ -11,6 +13,7 @@ def site(request):
         # Blank forms for the log in / create account pop-up shown to visitors who aren't logged in.
         "popup_login_form": LoginForm(auto_id="popup_login_%s") if anonymous else None,
         "popup_signup_form": SignupForm(auto_id="popup_signup_%s") if anonymous else None,
+        "google_client_id": settings.GOOGLE_CLIENT_ID if anonymous else "",
         "nav_categories": Category.objects.filter(is_active=True),
         "policy_pages": PolicyPage.objects.filter(is_published=True).only("title", "slug"),
         "site": SiteSettings.load(),
