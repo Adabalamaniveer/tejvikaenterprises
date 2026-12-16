@@ -77,6 +77,8 @@ class ProductAdmin(admin.ModelAdmin):
         ("Pricing & pack", {"fields": ["net_weight", "price", "mrp"]}),
         ("Highlights & details", {"fields": ["benefits", "ingredients", "allergen_info", "storage_instructions", "nutrition_basis"]}),
         ("Visibility", {"fields": ["is_active", "in_stock", "is_featured", "display_order"]}),
+        ("Search engines (SEO)", {"fields": ["seo_title", "meta_description"], "classes": ["collapse"],
+                                  "description": "Optional – leave empty and the title and description are made from the product name and short description."}),
         ("History", {"fields": ["created_at", "updated_at"], "classes": ["collapse"]}),
     ]
 
@@ -140,6 +142,9 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         ("Floating WhatsApp button", {"fields": ["whatsapp_button", "whatsapp_button_message"]}),
         ("Order alerts", {"fields": ["order_alert_email"]}),
         ("Home page", {"fields": ["hero_title", "hero_text"]}),
+        ("Search engines (SEO)", {"fields": ["home_title", "home_description", "about_title", "about_description",
+                                             "contact_title", "contact_description"],
+                                  "description": "What Google shows for these pages: a title (best under 60 characters) and a description (120–160 characters)."}),
         ("Delivery", {"fields": ["delivery_charge", "free_delivery_above"]}),
         ("Payments", {"fields": ["upi_id", "allow_cod"],
                       "description": "Pay by UPI needs both a UPI ID and the WhatsApp number above. Online card payments use Razorpay keys in Render."}),

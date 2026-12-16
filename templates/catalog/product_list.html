@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}{% if current %}{{ current.name }}{% else %}All products{% endif %} – Tejvika{% endblock %}
+{% block title %}{% if current %}{{ current.search_title }}{% else %}All Products – Healthy Snacks & Foods | Tejvika Enterprises{% endif %}{% endblock %}
+{% block meta_description %}{% if current %}{{ current.search_description }}{% else %}Shop all Tejvika products: makhana, low GI poha & rice, high protein atta, ragi treats, energy bars and honey. Delivered from Hyderabad.{% endif %}{% endblock %}
 {% block content %}
 <section class="page-head">
   <div class="container">
@@ -18,7 +19,6 @@
         {% endfor %}
       </div>
       <form method="get" class="search">
-        {% if current %}<input type="hidden" name="category" value="{{ current.slug }}">{% endif %}
         <input type="search" name="q" value="{{ query }}" placeholder="Search products…" aria-label="Search products">
       </form>
     </div>

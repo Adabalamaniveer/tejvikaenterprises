@@ -8,6 +8,7 @@ from django.db.models import Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -48,11 +49,16 @@ def hero_slides():
             for p in visible_products().exclude(image="")]
 
 
-def product_list(request):
+def product_list(request, slug=None):
+    if not slug and (old_link := request.GET.get("category")):
+        # Old /products/?category=x links → the category's own page, so Google sees one address per page.
+        category = get_object_or_404(Category, slug=old_link, is_active=True)
+        query = f"?{urlencode({'q': request.GET['q']})}" if request.GET.get("q") else ""
+        return redirect(category.get_absolute_url() + query, permanent=True)
     products = visible_products()
     categories = Category.objects.filter(is_active=True)
     current = None
-    if slug := request.GET.get("category"):
+    if slug:
         current = get_object_or_404(Category, slug=slug, is_active=True)
         products = products.filter(category=current)
     query = request.GET.get("q", "").strip()

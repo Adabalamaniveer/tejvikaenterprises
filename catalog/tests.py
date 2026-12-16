@@ -858,3 +858,46 @@ class SearchEngineTests(TestCase):
         self.assertContains(response, "Disallow: /admin/")
         self.assertContains(response, "Disallow: /checkout/")
         self.assertContains(response, "Sitemap: https://testserver/sitemap.xml")
+
+
+class SeoTests(TestCase):
+    def setUp(self):
+        SiteSettings.objects.create()
+        self.cat = Category.objects.create(name="Makhana", description="Crunchy fox nuts.")
+        self.product = Product.objects.create(category=self.cat, name="Roasted Makhana", tagline="Peri Peri", price=99,
+                                              net_weight="80g", short_description="Crunchy roasted makhana.")
+
+    def head(self, url):
+        import re
+
+        html = self.client.get(url).content.decode()
+        return (re.search(r"<title>(.*?)</title>", html).group(1),
+                re.search(r'<meta name="description" content="(.*?)">', html).group(1),
+                re.search(r'<link rel="canonical" href="(.*?)">', html).group(1))
+
+    def test_each_page_has_its_own_title_and_description(self):
+        pages = {url: self.head(url) for url in ["/", "/about/", "/contact/", "/products/", self.cat.get_absolute_url(),
+                                                 self.product.get_absolute_url()]}
+        self.assertEqual(len({title for title, _, _ in pages.values()}), len(pages))
+        self.assertEqual(len({desc for _, desc, _ in pages.values()}), len(pages))
+        self.assertEqual(pages["/"][0], "Tejvika Enterprises – Healthy Makhana &amp; Low GI Foods")
+        self.assertIn("Hyderabad, Telangana", pages["/contact/"][0])
+        self.assertEqual(pages["/category/makhana/"][0], "Buy Makhana Online | Tejvika Enterprises")
+        self.assertEqual(pages[self.product.get_absolute_url()][1],
+                         "Crunchy roasted makhana. 80g pack. Order online from Tejvika Enterprises, Hyderabad.")
+        self.assertEqual(pages["/category/makhana/"][2], "https://testserver/category/makhana/")
+
+    def test_admin_overrides_and_old_category_links_redirect(self):
+        self.product.seo_title, self.product.meta_description = "Peri Peri Makhana 80g", "Spicy roasted fox nuts."
+        self.product.save()
+        self.assertEqual(self.head(self.product.get_absolute_url())[:2], ("Peri Peri Makhana 80g", "Spicy roasted fox nuts."))
+        old = self.client.get("/products/?category=makhana&q=peri")
+        self.assertRedirects(old, "/category/makhana/?q=peri", status_code=301)
+        self.assertContains(self.client.get("/category/makhana/?q=peri"), "Roasted Makhana")
+        self.assertEqual(self.client.get("/category/nope/").status_code, 404)
+
+    def test_starting_categories_get_search_text_from_the_migration(self):
+        from importlib import import_module
+
+        seeds = import_module("catalog.migrations.0017_seed_category_seo").SEO
+        self.assertTrue(all(len(t) <= 70 and len(d) <= 160 for t, d in seeds.values()))

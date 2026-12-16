@@ -9,10 +9,14 @@ from django.utils.text import slugify
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     slug = models.SlugField(max_length=120, unique=True, blank=True)
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, help_text="Intro shown under the heading on the category page – a few sentences about these products helps Google too.")
     image = models.ImageField(upload_to="categories/", blank=True)
     display_order = models.PositiveIntegerField(default=0, help_text="Lower numbers show first.")
     is_active = models.BooleanField(default=True, help_text="Untick to hide this category from the website.")
+    seo_title = models.CharField("search title", max_length=70, blank=True,
+                                 help_text="Title shown in Google results and the browser tab (best under 60 characters). Leave empty for an automatic one.")
+    meta_description = models.CharField("search description", max_length=160, blank=True,
+                                        help_text="Snippet shown under the title in Google results (best 120–160 characters). Leave empty for an automatic one.")
 
     class Meta:
         ordering = ["display_order", "name"]
@@ -27,7 +31,13 @@ class Category(models.Model):
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
-        return reverse("catalog:product_list") + f"?category={self.slug}"
+        return reverse("catalog:category", args=[self.slug])
+
+    def search_title(self):
+        return self.seo_title or f"Buy {self.name} Online | Tejvika Enterprises"
+
+    def search_description(self):
+        return self.meta_description or f"Buy {self.name.lower()} online from Tejvika Enterprises, Hyderabad. {self.description}"[:160]
 
 
 class Benefit(models.Model):
@@ -62,6 +72,10 @@ class Product(models.Model):
     storage_instructions = models.TextField(blank=True)
     nutrition_basis = models.CharField(max_length=60, default="per 100g", blank=True)
 
+    seo_title = models.CharField("search title", max_length=70, blank=True,
+                                 help_text="Title shown in Google results and the browser tab (best under 60 characters). Leave empty for an automatic one.")
+    meta_description = models.CharField("search description", max_length=160, blank=True,
+                                        help_text="Snippet shown under the title in Google results (best 120–160 characters). Leave empty for an automatic one.")
     is_active = models.BooleanField("show on website", default=True)
     in_stock = models.BooleanField(default=True)
     is_featured = models.BooleanField("featured on home page", default=False)
@@ -87,6 +101,13 @@ class Product(models.Model):
 
     def get_absolute_url(self):
         return reverse("catalog:product_detail", args=[self.slug])
+
+    def search_title(self):
+        return self.seo_title or f"{self} | Tejvika Enterprises"
+
+    def search_description(self):
+        weight = f" {self.net_weight} pack." if self.net_weight else ""
+        return self.meta_description or f"{self.short_description or self.name}{weight} Order online from Tejvika Enterprises, Hyderabad."[:160]
 
     @property
     def discount_percent(self):
@@ -189,6 +210,20 @@ class SiteSettings(models.Model):
     grievance_officer = models.CharField("grievance officer name", max_length=100, blank=True,
                                          help_text="Required by India's e-commerce rules – shown on the policy pages with the phone and email above.")
     order_alert_email = models.EmailField(blank=True, help_text="New orders are emailed here. Leave empty to use the company email above.")
+    home_title = models.CharField("home page search title", max_length=70,
+                                  default="Tejvika Enterprises – Healthy Makhana & Low GI Foods",
+                                  help_text="Title in Google results and the browser tab (best under 60 characters).")
+    home_description = models.CharField("home page search description", max_length=160, default=(
+        "Buy premium makhana, low GI poha & rice, high protein atta, ragi treats, energy bars and honey "
+        "from Tejvika Enterprises, Hyderabad. High protein, low calorie."))
+    about_title = models.CharField("about page search title", max_length=70, default="About Tejvika Enterprises – Healthy Food from Hyderabad")
+    about_description = models.CharField("about page search description", max_length=160, default=(
+        "Tejvika Enterprises makes high protein, high fibre foods in Hyderabad – no maida, no added preservatives, "
+        "hygienically made with premium ingredients."))
+    contact_title = models.CharField("contact page search title", max_length=70, default="Contact Tejvika Enterprises – Hyderabad, Telangana")
+    contact_description = models.CharField("contact page search description", max_length=160, default=(
+        "Contact Tejvika Enterprises in Hyderabad, Telangana for orders and bulk or retail enquiries – makhana, "
+        "low GI foods, atta, ragi treats and honey."))
     hero_title = models.CharField("home page heading", max_length=120, default="Healthy food for a healthier you")
     hero_text = models.TextField(
         "home page intro",
