@@ -26,6 +26,14 @@ class BrevoEmailBackend(BaseEmailBackend):
         sent = 0
         for message in email_messages:
             name, email = parseaddr(message.from_email)
+            if "@" not in email or email.endswith("@localhost"):
+                # Brevo would only say "valid sender email required" – say what to fix instead.
+                reason = (f"the sender address {message.from_email!r} isn't a real email. Set DJANGO_FROM_EMAIL in Render "
+                          "to a sender verified in Brevo, e.g. Tejvika Enterprises <sales@tejvikaenterprises.in>")
+                logger.error("Email to %s not sent: %s", message.to, reason)
+                if not self.fail_silently:
+                    raise RuntimeError(f"Email not sent – {reason}")
+                continue
             payload = {
                 "sender": {"email": email, **({"name": name} if name else {})},
                 "to": _contacts(message.to),

@@ -350,6 +350,38 @@ def notify_new_order(order, site):
     run_in_background(jobs, order.pk)
 
 
+# What the customer is told when the shop changes their order in the admin.
+ORDER_UPDATES = {
+    "paid": ("Payment received for order {number}",
+             "We've received your payment of {total} for order {number}. Thank you! We'll pack your order and let you "
+             "know when it's on its way."),
+    "confirmed": ("Your order {number} is confirmed",
+                  "Your order {number} is confirmed. We'll email you again when it's shipped."),
+    "shipped": ("Your order {number} has been shipped",
+                "Good news – your order {number} has been shipped and is on its way to:\n{address}"),
+    "delivered": ("Your order {number} has been delivered",
+                  "Your order {number} has been delivered. We hope you enjoy it! If anything isn't right, reply to "
+                  "this email within 48 hours."),
+    "cancelled": ("Your order {number} has been cancelled",
+                  "Your order {number} has been cancelled. If you already paid, the full amount will be refunded to "
+                  "your original payment method within 5–7 business days."),
+}
+
+
+def notify_order_update(order, site, event):
+    """Email the customer that their order is paid / confirmed / shipped / delivered / cancelled (if they gave an email)."""
+    if event not in ORDER_UPDATES or not order.email:
+        return
+    subject, text = (part.format(number=order.number, total=rupees(order.total),
+                                 address=f"{order.address}, {order.city} - {order.pincode}") for part in ORDER_UPDATES[event])
+    contact = " or ".join(x for x in [site.phone, site.email] if x)
+    body = "\n".join([f"Hi {order.name},", "", text, "", order_summary(order), "",
+                      *([f"Questions? Contact us on {contact}."] if contact else []), "", site.company_name, site.tagline])
+    message = EmailMessage(subject, body, settings.DEFAULT_FROM_EMAIL, [order.email],
+                           reply_to=[site.email] if site.email else None)
+    run_in_background([Job("Email", order.email, f"{subject}\n\n{body}", message.send)], order.pk)
+
+
 def sample_values(site):
     """Example values for every placeholder – used for test messages and the examples Meta asks for."""
     from .models import WhatsAppTemplate

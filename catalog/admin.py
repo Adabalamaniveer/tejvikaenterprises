@@ -243,8 +243,20 @@ class OrderAdmin(admin.ModelAdmin):
 
     @admin.action(description="Mark selected as paid (UPI / cash received)")
     def mark_paid(self, request, queryset):
-        count = queryset.exclude(payment_status=Order.Payment.PAID).update(payment_status=Order.Payment.PAID)
-        self.message_user(request, f"{count} order(s) marked as paid.", messages.SUCCESS)
+        site, count = SiteSettings.load(), 0
+        for order in queryset.exclude(payment_status=Order.Payment.PAID):
+            order.payment_status = Order.Payment.PAID
+            order.save(update_fields=["payment_status"])
+            notifications.notify_order_update(order, site, "paid")
+            count += 1
+        self.message_user(request, f"{count} order(s) marked as paid. Customers with an email get a payment receipt.",
+                          messages.SUCCESS)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # Status changed (on the order page or in the orders list): email the customer the update.
+        if change and "status" in form.changed_data:
+            notifications.notify_order_update(obj, SiteSettings.load(), obj.status)
 
     def get_urls(self):
         send_qr = self.admin_site.admin_view(self.send_upi_qr_view)

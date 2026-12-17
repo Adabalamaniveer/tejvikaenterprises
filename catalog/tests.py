@@ -528,6 +528,18 @@ class BrevoBackendTests(TestCase):
                 self.assertRaisesMessage(RuntimeError, 'HTTP 403: {"code":"permission_denied"}'):
             EmailMessage("Hi", "Body", "a@b.com", ["c@d.com"]).send()
 
+    def test_missing_sender_says_what_to_fix(self):
+        from unittest import mock
+
+        from django.core.mail import EmailMessage
+        from django.test import override_settings
+
+        with override_settings(EMAIL_BACKEND="catalog.mail.BrevoEmailBackend", BREVO_API_KEY="key"), \
+                mock.patch("urllib.request.urlopen") as urlopen, self.assertLogs("catalog.mail", "ERROR"), \
+                self.assertRaisesMessage(RuntimeError, "Set DJANGO_FROM_EMAIL in Render"):
+            EmailMessage("Hi", "Body", "Tejvika Enterprises <webmaster@localhost>", ["c@d.com"]).send()
+        urlopen.assert_not_called()
+
 
 class CustomerAccountTests(TestCase):
     """Customers create an account, then log in with their email or mobile number and password."""
@@ -954,6 +966,29 @@ class ForgotPasswordAndGoogleTests(TestCase):
         response = self.client.post(reverse("catalog:password_reset"), {"email": "nobody@example.com"})
         self.assertRedirects(response, reverse("catalog:password_reset_done"))
         self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(SentMessage.objects.get().error, "Not sent – no customer account uses this email address.")
+
+    def test_older_account_with_email_only_as_username_gets_the_link(self):
+        from django.core import mail
+
+        old = User.objects.create_user("ravi@example.com", password="old-pass-123")  # email field left empty
+        self.client.post(reverse("catalog:password_reset"), {"email": "Ravi@Example.com"})
+        self.assertEqual(mail.outbox[-1].to, ["ravi@example.com"])
+        old.refresh_from_db()
+        self.assertEqual(old.email, "ravi@example.com")
+
+    def test_reset_attempts_are_listed_in_sent_messages(self):
+        from unittest import mock
+
+        self.client.post(reverse("catalog:password_reset"), {"email": "asha@example.com"})
+        self.assertTrue(SentMessage.objects.get(recipient="asha@example.com").ok)
+        google_user = User.objects.create_user("ravi@gmail.com", email="ravi@gmail.com")  # made with Google, no password
+        with mock.patch("django.core.mail.EmailMessage.send", side_effect=RuntimeError("Brevo rejected the email")), \
+                self.assertLogs("catalog.accounts", "ERROR"):
+            response = self.client.post(reverse("catalog:password_reset"), {"email": google_user.email})
+        self.assertRedirects(response, reverse("catalog:password_reset_done"))  # the customer still sees the normal page
+        failed = SentMessage.objects.get(recipient="ravi@gmail.com")
+        self.assertEqual((failed.ok, failed.error), (False, "Brevo rejected the email"))
 
     def test_google_button_only_when_client_id_is_set(self):
         self.assertNotContains(self.client.get(reverse("catalog:login")), "accounts.google.com/gsi/client")
@@ -1023,3 +1058,42 @@ class ForgotPasswordAndGoogleTests(TestCase):
 
         for name, logo, *_ in UPI_APPS:
             self.assertTrue(finders.find(f"img/pay/{logo}"), name)
+
+
+class OrderUpdateEmailTests(TestCase):
+    def setUp(self):
+        from decimal import Decimal
+
+        SiteSettings.objects.create(email="sales@tejvika.com", phone="9398614620")
+        self.order = Order.objects.create(name="Asha", phone="9876543210", email="asha@example.com", address="1 MG Road",
+                                          city="Hyderabad", pincode="500001", subtotal=Decimal("198"), total=Decimal("198"),
+                                          payment_method="UPI (QR)", payment_status=Order.Payment.UNPAID)
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+
+    def change_status(self, status):
+        url = reverse("admin:catalog_order_changelist")
+        return self.client.post(url, {"form-TOTAL_FORMS": "1", "form-INITIAL_FORMS": "1", "form-0-id": self.order.pk,
+                                      "form-0-status": status, "_save": "Save"})
+
+    def test_status_changes_and_payment_email_the_customer(self):
+        from django.core import mail
+
+        self.client.post(reverse("admin:catalog_order_changelist"), {"action": "mark_paid", "_selected_action": [self.order.pk]})
+        self.assertEqual(mail.outbox[-1].subject, "Payment received for order TJ00001")
+        self.assertIn("We've received your payment of ₹198", mail.outbox[-1].body)
+        self.change_status("shipped")
+        self.assertEqual(mail.outbox[-1].subject, "Your order TJ00001 has been shipped")
+        self.assertIn("1 MG Road, Hyderabad - 500001", mail.outbox[-1].body)
+        self.assertEqual(mail.outbox[-1].to, ["asha@example.com"])
+        self.assertEqual(len(mail.outbox), 2)
+        self.change_status("shipped")  # nothing changed – no email
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(SentMessage.objects.filter(order=self.order, ok=True).count(), 2)  # listed in Sent messages
+
+    def test_no_email_address_no_email(self):
+        from django.core import mail
+
+        Order.objects.filter(pk=self.order.pk).update(email="")
+        self.change_status("confirmed")
+        self.assertEqual(Order.objects.get().status, "confirmed")
+        self.assertEqual(len(mail.outbox), 0)

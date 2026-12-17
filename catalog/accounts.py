@@ -14,12 +14,16 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordResetForm
 from django.contrib.auth.password_validation import validate_password
+from django.core.mail import EmailMessage
+from django.db.models import Q
+from django.template.loader import render_to_string
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 
-from .models import CustomerProfile, Order, mobile_digits
+from .models import CustomerProfile, Order, SentMessage, mobile_digits
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -139,6 +143,38 @@ def signup(request):
     if request.method == "POST" and form.is_valid():
         return _logged_in(request, form.save(), next_url, "Your account has been created!")
     return render(request, "catalog/signup.html", {"form": form, "next": next_url})
+
+
+class LoggedPasswordResetForm(PasswordResetForm):
+    """Forgot password, with every attempt listed in the admin's Sent messages (the page never says if the email exists)."""
+
+    def get_users(self, email):
+        email = email.strip()
+        users = list(User.objects.filter(Q(email__iexact=email) | Q(email="", username__iexact=email), is_active=True))
+        for user in users:
+            if not user.email:  # older accounts kept the email only as their username – save it so the link can be sent
+                user.email = user.username
+                user.save(update_fields=["email"])
+        # Unlike Django's default, accounts created with Google (no password yet) can set one this way too.
+        return [user for user in users if not user.is_staff or user.has_usable_password()]
+
+    def save(self, *args, **kwargs):
+        if not self.get_users(self.cleaned_data["email"]):
+            SentMessage.objects.create(channel="Email", recipient=self.cleaned_data["email"], content="Password reset link",
+                                       ok=False, error="Not sent – no customer account uses this email address.")
+        return super().save(*args, **kwargs)
+
+    def send_mail(self, subject_template_name, email_template_name, context, from_email, to_email, html_email_template_name=None):
+        # Sent here rather than by Django, which hides failures – so a Brevo error shows up in Sent messages.
+        subject = "".join(render_to_string(subject_template_name, context).splitlines())
+        message = EmailMessage(subject, render_to_string(email_template_name, context), from_email, [to_email])
+        try:
+            message.send()
+        except Exception as error:
+            logger.exception("Password reset email to %s failed", to_email)
+            SentMessage.objects.create(channel="Email", recipient=to_email, content=subject, ok=False, error=str(error))
+        else:
+            SentMessage.objects.create(channel="Email", recipient=to_email, content=subject, ok=True)
 
 
 def verify_google_credential(credential):

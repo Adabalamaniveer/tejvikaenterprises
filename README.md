@@ -35,6 +35,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | Which app customers paid with | **Payment app taps** – every GPay / PhonePe / Paytm / CRED / WhatsApp Pay button tapped on the UPI payment page, per order (also shown at the bottom of each order). |
 | WhatsApp message text | **WhatsApp templates** – edit the text with placeholders like `{customer_name}`, then **Submit to Meta for approval** and **Check status at Meta**. |
 | Customer orders | **Orders** – change status (New → Confirmed → Shipped → Delivered) from the list. **💬 Message** opens WhatsApp with a confirmation for the customer. |
+| Order update emails to customers | Automatic: changing an order's status (Confirmed, Shipped, Delivered, Cancelled) or **Mark selected as paid** emails the customer, if they gave an email. Each one is listed in **Sent messages**. |
 | FSSAI number (footer) | **Site settings** → Contact details. |
 | Where order alerts are emailed | **Site settings** → Order alerts (empty = company email). |
 

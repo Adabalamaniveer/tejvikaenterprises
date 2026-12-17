@@ -37,7 +37,7 @@ urlpatterns = [
     path("account/google/", accounts.google_login, name="google_login"),
     # Forgot password: email a link to set a new password (Django's built-in, secure reset links).
     path("account/password-reset/", auth_views.PasswordResetView.as_view(
-        template_name="catalog/password_reset.html", email_template_name="catalog/emails/password_reset.txt",
+        template_name="catalog/password_reset.html", form_class=accounts.LoggedPasswordResetForm, email_template_name="catalog/emails/password_reset.txt",
         subject_template_name="catalog/emails/password_reset_subject.txt",
         success_url=reverse_lazy("catalog:password_reset_done")), name="password_reset"),
     path("account/password-reset/sent/", auth_views.PasswordResetDoneView.as_view(
