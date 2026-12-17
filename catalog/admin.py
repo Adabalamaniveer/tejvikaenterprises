@@ -1,7 +1,10 @@
 from urllib.parse import quote
 
 from django.contrib import admin, messages
+from django import forms
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.forms import UserChangeForm
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path
@@ -313,6 +316,24 @@ class CustomerProfileInline(admin.StackedInline):
     verbose_name = verbose_name_plural = "Customer details"
 
 
+class PasswordStatusWidget(forms.Widget):
+    """Shows only whether a password is set – not Django's scrambled password summary, which looks like a real password."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        if value and not value.startswith(UNUSABLE_PASSWORD_PREFIX):
+            status, button = "✅ Set. Stored encrypted – nobody, including admins, can see it.", "Change password"
+        else:
+            status, button = "Not set – this customer signs in with Google.", "Set password"
+        return format_html('<div style="padding-top:4px">{} &nbsp;<a class="button" href="../password/">{}</a></div>', status, button)
+
+
+class CustomerUserChangeForm(UserChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["password"].widget = PasswordStatusWidget()
+        self.fields["password"].help_text = ""
+
+
 admin.site.unregister(User)
 
 
@@ -320,6 +341,7 @@ admin.site.unregister(User)
 class CustomerUserAdmin(UserAdmin):
     """Website customers and staff. Use "Change password" on a customer to reset a forgotten password."""
 
+    form = CustomerUserChangeForm
     inlines = [CustomerProfileInline]
     list_display = ["email", "first_name", "phone", "is_staff", "date_joined"]
     search_fields = ["username", "email", "first_name", "profile__phone"]

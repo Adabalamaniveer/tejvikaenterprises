@@ -1097,3 +1097,16 @@ class OrderUpdateEmailTests(TestCase):
         self.change_status("confirmed")
         self.assertEqual(Order.objects.get().status, "confirmed")
         self.assertEqual(len(mail.outbox), 0)
+
+
+class UserAdminPasswordTests(TestCase):
+    def test_user_page_shows_password_status_not_the_hash(self):
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        customer = User.objects.create_user("asha@example.com", "asha@example.com", "Makhana@2026!")
+        page = self.client.get(reverse("admin:auth_user_change", args=[customer.pk]))
+        self.assertContains(page, "nobody, including admins, can see it")
+        self.assertNotContains(page, "pbkdf2")
+        self.assertNotContains(page, customer.password[-20:])
+        google = User.objects.create_user("ravi@gmail.com", "ravi@gmail.com")
+        self.assertContains(self.client.get(reverse("admin:auth_user_change", args=[google.pk])), "signs in with Google")
+        self.assertEqual(self.client.get(reverse("admin:auth_user_password_change", args=[customer.pk])).status_code, 200)
