@@ -32,6 +32,35 @@
   </div>
 </section>
 
+{% if offers %}
+<section class="section offers-home" aria-labelledby="offers-title">
+  <div class="container">
+    <p class="eyebrow center">Limited-time deals</p>
+    <h2 class="section-title center" id="offers-title">Today's offers</h2>
+    <p class="lead center narrow-text">Applied automatically at checkout – no coupon code needed.</p>
+    <div class="offer-tickets">
+      {% for o in offers %}{% with badge=o.badge %}
+      <article class="offer-ticket {% cycle 'tone-maroon' 'tone-green' 'tone-orange' %}">
+        <div class="offer-stub">
+          <span class="offer-big">{{ badge.0 }}</span>
+          <span class="offer-small">{{ badge.1 }}</span>
+        </div>
+        <div class="offer-body">
+          <h3>{{ o.title }}</h3>
+          {% if o.description %}<p>{{ o.description }}</p>{% endif %}
+          <ul class="offer-rules">
+            {% for rule in o.conditions %}<li>{{ rule }}</li>{% endfor %}
+            {% if o.ends_at %}<li class="offer-ends">⏳ Ends {{ o.ends_at|date:"j M, g:i A" }}</li>{% endif %}
+          </ul>
+          <a href="{% url 'catalog:product_list' %}" class="offer-cta">Shop now →</a>
+        </div>
+      </article>
+      {% endwith %}{% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
 <section class="section focus">
   <div class="container">
     <h2 class="section-title center">What we focus on</h2>

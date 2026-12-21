@@ -188,6 +188,24 @@ class Offer(models.Model):
             amount = min(amount, self.max_discount)
         return min(amount, subtotal).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
+    def badge(self):
+        """Big text for the offer ticket on the home page: ("10%", "OFF"), ("₹50", "OFF") or ("🎁", "OFFER")."""
+        if self.kind == self.Kind.NONE or not self.value:
+            return "🎁", "OFFER"
+        amount = f"{self.value.normalize():f}"
+        return (f"{amount}%", "OFF") if self.kind == self.Kind.PERCENT else (f"₹{amount}", "OFF")
+
+    def conditions(self):
+        """Small print for the ticket, e.g. ["On orders above ₹499", "Up to ₹100 off"]."""
+        rules = []
+        if self.min_order:
+            rules.append(f"On orders above ₹{self.min_order.normalize():f}")
+        elif self.kind != self.Kind.NONE:
+            rules.append("On every order")
+        if self.kind == self.Kind.PERCENT and self.max_discount:
+            rules.append(f"Up to ₹{self.max_discount.normalize():f} off")
+        return rules
+
     def short_for(self, subtotal):
         """How much more the customer needs to add to get this offer (0 if they already qualify)."""
         return max(self.min_order - subtotal, 0)

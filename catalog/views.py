@@ -17,7 +17,7 @@ from .accounts import details_complete, details_url, profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
-from .models import Category, HomeSlide, Order, price_order, PaymentAppTap, PolicyPage, OrderItem, Product, SiteSettings
+from .models import Category, HomeSlide, Offer, Order, price_order, PaymentAppTap, PolicyPage, OrderItem, Product, SiteSettings
 from .notifications import notify_new_order, rupees
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,8 @@ def home(request):
     if not featured:
         featured = visible_products()[:8]
     categories = Category.objects.filter(is_active=True)
-    return render(request, "catalog/home.html", {"featured": featured, "categories": categories, "slides": hero_slides()})
+    return render(request, "catalog/home.html", {"featured": featured, "categories": categories, "slides": hero_slides(),
+                                                 "offers": Offer.live()})
 
 
 def hero_slides():

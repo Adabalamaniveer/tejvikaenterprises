@@ -1193,6 +1193,23 @@ class OfferTests(TestCase):
         self.assertEqual(order.offer_title, "10% off up to ₹60")
         self.assertIn("Offer (10% off up to ₹60): -₹60", mail.outbox[-1].body)
 
+    def test_live_offers_on_the_home_page(self):
+        from .models import Offer
+
+        self.assertNotContains(self.client.get("/"), "Today's offers")  # no section until an offer is added
+        Offer.objects.create(title="10% off above ₹499", kind="percent", value=10, max_discount=100, min_order=499)
+        Offer.objects.create(title="Flat ₹50 off", kind="flat", value=50)
+        Offer.objects.create(title="Free cookies with honey", kind="none")
+        Offer.objects.create(title="Hidden one", kind="flat", value=5, is_active=False)
+        home = self.client.get("/")
+        self.assertContains(home, "Today's offers")
+        self.assertContains(home, '<span class="offer-big">10%</span>')
+        self.assertContains(home, '<span class="offer-big">₹50</span>')
+        self.assertContains(home, '<span class="offer-big">🎁</span>')
+        self.assertContains(home, "On orders above ₹499")
+        self.assertContains(home, "Up to ₹100 off")
+        self.assertNotContains(home, "Hidden one")
+
     def test_offer_rules_in_admin(self):
         from django.core.exceptions import ValidationError
 

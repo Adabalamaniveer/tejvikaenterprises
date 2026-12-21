@@ -352,3 +352,36 @@ body.modal-open { overflow: hidden; }
 .offer-applied { border: 1px solid var(--green-dark); background: #f1f8ec; }
 .offer-status { font-size: .85rem; font-weight: 600; color: var(--green-dark); }
 .offer-status.muted { color: var(--muted); font-weight: 500; }
+
+/* Home page: offers as coupon tickets (added in Admin → Offers). */
+.offers-home { background: linear-gradient(180deg, #fffdf8 0%, var(--cream) 100%); }
+.offer-tickets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 22px; margin-top: 28px; }
+.offer-ticket { --tone: var(--maroon); --tone-2: #9a3a2c; position: relative; display: flex; background: #fff; border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(70, 45, 20, .12); overflow: hidden; transition: transform .2s ease, box-shadow .2s ease; }
+.offer-ticket:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(70, 45, 20, .18); }
+.offer-ticket.tone-green { --tone: var(--green-dark); --tone-2: var(--green); }
+.offer-ticket.tone-orange { --tone: #c2410c; --tone-2: var(--gold); }
+.offer-stub { position: relative; flex: 0 0 112px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 18px 10px; color: #fff; text-align: center; background: linear-gradient(150deg, var(--tone), var(--tone-2)); }
+/* Perforated edge with two "punched" notches, like a real coupon. */
+.offer-stub::after { content: ""; position: absolute; top: 10px; bottom: 10px; right: -1px; border-right: 2px dashed rgba(255, 255, 255, .7); }
+.offer-ticket::before, .offer-ticket::after { content: ""; position: absolute; left: 100px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--cream); z-index: 1; }
+.offer-ticket::before { top: -12px; }
+.offer-ticket::after { bottom: -12px; }
+.offer-big { font-family: "Poppins", sans-serif; font-size: 2rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.offer-small { margin-top: 6px; font-size: .78rem; font-weight: 700; letter-spacing: .25em; opacity: .9; }
+.offer-body { flex: 1; padding: 20px 22px 18px 26px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.offer-body h3 { margin: 0; font-size: 1.15rem; color: var(--ink); }
+.offer-body p { margin: 0; color: var(--muted); font-size: .92rem; }
+.offer-rules { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.offer-rules li { font-size: .78rem; font-weight: 600; color: var(--tone); background: color-mix(in srgb, var(--tone) 9%, #fff);
+  border-radius: 999px; padding: 3px 10px; }
+.offer-rules .offer-ends { color: #b45309; background: #fef3c7; }
+.offer-cta { margin-top: auto; padding-top: 8px; align-self: flex-start; font-weight: 700; color: var(--tone); text-decoration: none; }
+.offer-cta:hover { text-decoration: underline; }
+@media (max-width: 420px) {
+  .offer-stub { flex-basis: 92px; }
+  .offer-ticket::before, .offer-ticket::after { left: 80px; }
+  .offer-big { font-size: 1.6rem; }
+}
