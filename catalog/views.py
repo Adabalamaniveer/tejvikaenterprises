@@ -178,8 +178,8 @@ def checkout(request):
     profile = profile_for(request.user)
     initial = {"name": request.user.first_name, "email": request.user.email, "phone": profile.phone,
                "address": profile.address, "city": profile.city, "pincode": profile.pincode}
-    form = CheckoutForm(request.POST or None, initial=initial, online_payments=payments.enabled(),
-                        upi=bool(site.upi_id and site.whatsapp), cod=site.allow_cod)
+    form = CheckoutForm(request.POST or None, initial=initial, online_payments=site.allow_online and payments.enabled(),
+                        upi=bool(site.allow_upi and site.upi_id), cod=site.allow_cod)
     if request.method == "POST" and form.is_valid():
         online = form.cleaned_data["payment"] == CheckoutForm.PAY_ONLINE
         upi = form.cleaned_data["payment"] == CheckoutForm.PAY_UPI

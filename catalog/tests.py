@@ -69,7 +69,7 @@ class CartAndCheckoutTests(TestCase):
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
         self.no_price = Product.objects.create(category=cat, name="Ragi Laddu")
-        SiteSettings.objects.create(phone="+91 98765 43210", email="hello@tejvika.com", address="Hyderabad", delivery_charge=40, free_delivery_above=500)
+        SiteSettings.objects.create(phone="+91 98765 43210", email="hello@tejvika.com", address="Hyderabad", delivery_charge=40, free_delivery_above=500, allow_cod=True)
         log_in_customer(self.client)
 
     def add(self, product, qty=1):
@@ -198,7 +198,7 @@ class OrderAlertTests(TestCase):
         self.addCleanup(patcher.stop)
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
-        SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919876543210", fssai_number="23626112000310")
+        SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919876543210", fssai_number="23626112000310", allow_cod=True)
         log_in_customer(self.client, email="buyer@example.com", phone="9000000009")
 
     def place_order(self, **extra):
@@ -327,7 +327,7 @@ class UpiWhatsAppPaymentTests(TestCase):
     def setUp(self):
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", price=99, net_weight="80g")
-        SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919848637369", upi_id="tejvika@okaxis")
+        SiteSettings.objects.create(email="hello@tejvika.com", whatsapp="919848637369", upi_id="tejvika@okaxis", allow_upi=True, allow_cod=True)
         log_in_customer(self.client, email="buyer@example.com", phone="9000000009")
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
 
@@ -394,8 +394,11 @@ class UpiWhatsAppPaymentTests(TestCase):
         self.assertNotContains(page, "cash on delivery")  # the note under the options only mentions what's offered
         self.assertContains(page, "buttons for your payment app")
         self.assertContains(self.checkout("cod"), "Select a valid choice")
-        SiteSettings.objects.filter(pk=1).update(upi_id="")  # nothing else left: fall back to cash on delivery
-        self.assertContains(self.client.get(reverse("catalog:checkout")), "Cash on delivery")
+        SiteSettings.objects.filter(pk=1).update(upi_id="")  # direct UPI needs an ID
+        page = self.client.get(reverse("catalog:checkout"))
+        self.assertNotContains(page, "Pay by UPI")
+        self.assertNotContains(page, "Place order")  # nothing ticked and no Razorpay keys: no way to order online
+        self.assertContains(page, "Online ordering is paused")
 
 
 class SentMessagesAndTemplatesTests(TestCase):
@@ -547,7 +550,7 @@ class CustomerAccountTests(TestCase):
     def setUp(self):
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", tagline="Peri Peri Flavor", price=99, net_weight="80g")
-        SiteSettings.objects.create(email="hello@tejvika.com")
+        SiteSettings.objects.create(email="hello@tejvika.com", allow_cod=True)
 
     PASSWORD = "Makhana@2026!"
 
@@ -690,7 +693,7 @@ class PaymentTests(TestCase):
         self.addCleanup(env.stop)
         cat = Category.objects.create(name="Makhana")
         self.makhana = Product.objects.create(category=cat, name="Roasted Makhana", price=99, net_weight="80g")
-        SiteSettings.objects.create(email="hello@tejvika.com")
+        SiteSettings.objects.create(email="hello@tejvika.com", allow_cod=True)
         self.customer = log_in_customer(self.client)
         self.client.post(reverse("catalog:cart_add", args=[self.makhana.pk]), {"quantity": 2})
 
@@ -1110,3 +1113,32 @@ class UserAdminPasswordTests(TestCase):
         google = User.objects.create_user("ravi@gmail.com", "ravi@gmail.com")
         self.assertContains(self.client.get(reverse("admin:auth_user_change", args=[google.pk])), "signs in with Google")
         self.assertEqual(self.client.get(reverse("admin:auth_user_password_change", args=[customer.pk])).status_code, 200)
+
+
+class PaymentChoiceTests(TestCase):
+    def test_only_razorpay_by_default_others_when_ticked_in_admin(self):
+        import os
+        from unittest import mock
+
+        from django.core.exceptions import ValidationError
+
+        site = SiteSettings.objects.create(email="hello@tejvika.com", upi_id="tejvika@okaxis")
+        Product.objects.create(category=Category.objects.create(name="Makhana", slug="makhana"), name="Makhana", slug="m", price=99)
+        log_in_customer(self.client)
+        self.client.post(reverse("catalog:cart_add", args=[Product.objects.get().pk]), {"quantity": 1})
+        with mock.patch.dict(os.environ, {"RAZORPAY_KEY_ID": "rzp_test_abc", "RAZORPAY_KEY_SECRET": "s"}):
+            page = self.client.get(reverse("catalog:checkout"))
+            self.assertContains(page, 'value="online" required id="id_payment_0" checked')
+            self.assertNotContains(page, "Cash on delivery")
+            self.assertNotContains(page, "Pay by UPI")
+            SiteSettings.objects.filter(pk=site.pk).update(allow_upi=True, allow_cod=True)
+            page = self.client.get(reverse("catalog:checkout"))
+            self.assertContains(page, "Pay by UPI")
+            self.assertContains(page, "Cash on delivery")
+            self.assertContains(page, 'value="online" required id="id_payment_0" checked')  # still the default
+
+            self.client.force_login(User.objects.create_superuser("boss", password="x"))
+            self.assertContains(self.client.get(reverse("admin:catalog_sitesettings_change", args=[site.pk])),
+                                "Set in Render (test mode")
+        with self.assertRaises(ValidationError):
+            SiteSettings(allow_upi=True, upi_id="").clean()

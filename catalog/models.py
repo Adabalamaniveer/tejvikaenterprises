@@ -230,14 +230,25 @@ class SiteSettings(models.Model):
         default="At Tejvika we are focused on making healthy food that helps people live healthier lives. "
                 "Every product is high in protein and fibre, low in calories, hygienically prepared and made with premium-quality ingredients.",
     )
-    upi_id = models.CharField("UPI ID", max_length=60, blank=True,
-                              help_text="e.g. tejvika@okaxis. Turns on “Pay by UPI – QR code on WhatsApp” at checkout.")
-    allow_cod = models.BooleanField("offer cash on delivery", default=True)
+    # Checkout shows only the payment methods ticked here; the first one offered (Razorpay) is selected by default.
+    allow_online = models.BooleanField("offer online payment (Razorpay)", default=True,
+                                       help_text="UPI apps, cards and net banking; the order is marked paid automatically. "
+                                                 "Needs the Razorpay keys in Render.")
+    allow_upi = models.BooleanField("offer direct UPI (QR code)", default=False,
+                                    help_text="Customer pays your UPI ID directly; you check the money arrived and mark the order paid.")
+    upi_id = models.CharField("UPI ID", max_length=60, blank=True, help_text="e.g. tejvika@okaxis – used for direct UPI.")
+    allow_cod = models.BooleanField("offer cash on delivery", default=False)
     delivery_charge = models.DecimalField(max_digits=7, decimal_places=2, default=0, help_text="Added to every order (₹).")
     free_delivery_above = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text="Orders at or above this amount get free delivery. Leave empty to always charge.")
 
     class Meta:
         verbose_name = verbose_name_plural = "site settings"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.allow_upi and not self.upi_id.strip():
+            raise ValidationError({"upi_id": "Enter your UPI ID to offer direct UPI payments."})
 
     def __str__(self):
         return "Site settings"

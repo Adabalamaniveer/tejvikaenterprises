@@ -24,11 +24,12 @@ class CheckoutForm(forms.ModelForm):
         (PAY_COD, "Cash on delivery"),
     ])
 
-    def __init__(self, *args, online_payments=True, upi=False, cod=True, **kwargs):
+    def __init__(self, *args, online_payments=True, upi=False, cod=False, **kwargs):
         super().__init__(*args, **kwargs)
-        offered = {self.PAY_ONLINE: online_payments, self.PAY_UPI: upi, self.PAY_COD: cod or not (online_payments or upi)}
+        offered = {self.PAY_ONLINE: online_payments, self.PAY_UPI: upi, self.PAY_COD: cod}
         self.fields["payment"].choices = [c for c in self.fields["payment"].choices if offered[c[0]]]
-        self.fields["payment"].initial = self.fields["payment"].choices[0][0]
+        if self.fields["payment"].choices:  # the first one offered (Razorpay when it's on) is selected
+            self.fields["payment"].initial = self.fields["payment"].choices[0][0]
 
     class Meta:
         model = Order

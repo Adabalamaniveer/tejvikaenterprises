@@ -15,7 +15,11 @@
         {% if "cod" in pay_options %}For cash on delivery, please keep the exact amount ready – we'll call you to confirm your order.{% endif %}
       </p>
       <p class="muted small">By placing your order you agree to our <a href="{% url 'catalog:policy' 'terms' %}" target="_blank">Terms &amp; Conditions</a> and <a href="{% url 'catalog:policy' 'refund-cancellation' %}" target="_blank">Refund &amp; Cancellation Policy</a>. All sales are final – we don't accept returns.</p>
+      {% if pay_options %}
       <button class="btn" type="submit">Place order</button>
+      {% else %}
+      <p class="alert">Online ordering is paused for a moment – please {% if site.whatsapp %}<a href="https://wa.me/{{ site.whatsapp }}" target="_blank" rel="noopener">order on WhatsApp</a>{% else %}<a href="{% url 'catalog:contact' %}">contact us</a>{% endif %} instead.</p>
+      {% endif %}
     </form>
     {% include "catalog/_order_summary.html" %}
   </div>

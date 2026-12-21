@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
 from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, PaymentAppTap, PolicyPage, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
-from . import notifications
+from . import notifications, payments
 from .notifications import describe_error, rupees, test_alert_channels
 
 admin.site.site_header = "Tejvika Admin"
@@ -149,10 +149,18 @@ class SiteSettingsAdmin(admin.ModelAdmin):
                                              "contact_title", "contact_description"],
                                   "description": "What Google shows for these pages: a title (best under 60 characters) and a description (120–160 characters)."}),
         ("Delivery", {"fields": ["delivery_charge", "free_delivery_above"]}),
-        ("Payments", {"fields": ["upi_id", "allow_cod"],
-                      "description": "Pay by UPI needs both a UPI ID and the WhatsApp number above. Online card payments use Razorpay keys in Render."}),
+        ("Payments", {"fields": ["allow_online", "razorpay_status", "allow_upi", "upi_id", "allow_cod"],
+                      "description": "Checkout shows only the methods ticked here. Online payment (Razorpay) is selected by default."}),
     ]
-    readonly_fields = ["logo_preview"]
+    readonly_fields = ["logo_preview", "razorpay_status"]
+
+    @admin.display(description="Razorpay keys")
+    def razorpay_status(self, obj):
+        if payments.enabled():
+            mode = "test mode – no real money" if payments.key_id().startswith("rzp_test_") else "live"
+            return status_badge(True, f"✅ Set in Render ({mode})")
+        return status_badge(False, "❌ Not set – add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render. "
+                                   "Until then online payment isn't shown at checkout.")
 
     @admin.display(description="Current logo")
     def logo_preview(self, obj):
