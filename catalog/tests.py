@@ -1142,3 +1142,66 @@ class PaymentChoiceTests(TestCase):
                                 "Set in Render (test mode")
         with self.assertRaises(ValidationError):
             SiteSettings(allow_upi=True, upi_id="").clean()
+
+
+class OfferTests(TestCase):
+    def setUp(self):
+        SiteSettings.objects.create(email="hello@tejvika.com", allow_cod=True, delivery_charge=40, free_delivery_above=1000)
+        self.product = Product.objects.create(category=Category.objects.create(name="Makhana", slug="makhana"),
+                                              name="Makhana", slug="m", price=250)
+        log_in_customer(self.client)
+
+    def add_to_cart(self, quantity):
+        self.client.post(reverse("catalog:cart_add", args=[self.product.pk]), {"quantity": quantity})
+
+    def test_best_offer_is_applied_and_saved_on_the_order(self):
+        from datetime import timedelta
+        from decimal import Decimal
+
+        from django.core import mail
+        from django.utils import timezone
+
+        from .models import Offer
+
+        Offer.objects.create(title="₹50 off above ₹499", kind="flat", value=50, min_order=499)
+        Offer.objects.create(title="10% off up to ₹60", kind="percent", value=10, max_discount=60, min_order=0)
+        Offer.objects.create(title="Free gift above ₹2000", kind="none")
+        Offer.objects.create(title="Expired", kind="flat", value=500, ends_at=timezone.now() - timedelta(days=1))
+        Offer.objects.create(title="Switched off", kind="flat", value=500, is_active=False)
+        Offer.objects.create(title="Coming soon", kind="flat", value=500, starts_at=timezone.now() + timedelta(days=1))
+
+        self.add_to_cart(1)  # ₹250: only the 10% offer fits → ₹25 off
+        cart = self.client.get(reverse("catalog:cart"))
+        self.assertContains(cart, "Offer: 10% off up to ₹60")
+        self.assertContains(cart, "−₹25")
+        self.assertContains(cart, "Add ₹249 more to unlock")
+        self.assertContains(cart, "Free gift above ₹2000")
+        self.assertNotContains(cart, "Expired")
+        self.assertNotContains(cart, "Switched off")
+        self.assertNotContains(cart, "Coming soon")
+
+        self.add_to_cart(2)  # ₹750: 10% (capped at ₹60) beats the flat ₹50
+        page = self.client.get(reverse("catalog:checkout"))
+        self.assertContains(page, "−₹60")
+        self.assertContains(page, "A bigger offer is already applied")
+        self.client.post(reverse("catalog:checkout"), {"name": "Asha", "phone": "9876543210", "email": "asha@example.com",
+                                                       "address": "1 MG Road", "city": "Hyderabad", "pincode": "500001",
+                                                       "payment": "cod"})
+        order = Order.objects.get()
+        self.assertEqual((order.subtotal, order.discount, order.delivery_charge, order.total),
+                         (Decimal("750"), Decimal("60"), Decimal("40"), Decimal("730")))
+        self.assertEqual(order.offer_title, "10% off up to ₹60")
+        self.assertIn("Offer (10% off up to ₹60): -₹60", mail.outbox[-1].body)
+
+    def test_offer_rules_in_admin(self):
+        from django.core.exceptions import ValidationError
+
+        from .models import Offer
+
+        for bad in [Offer(title="x", kind="percent"), Offer(title="x", kind="percent", value=150)]:
+            with self.assertRaises(ValidationError):
+                bad.clean()
+        Offer(title="Just a message", kind="none").clean()
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        Offer.objects.create(title="10% off", kind="percent", value=10, max_discount=100)
+        self.assertContains(self.client.get(reverse("admin:catalog_offer_changelist")), "10% off (up to ₹100)")

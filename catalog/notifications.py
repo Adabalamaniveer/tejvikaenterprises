@@ -40,6 +40,8 @@ def rupees(amount):
 def order_summary(order):
     lines = [f"{item.quantity} × {item.product_name}{f' ({item.net_weight})' if item.net_weight else ''} = {rupees(item.line_total)}"
              for item in order.items.all()]
+    if order.discount:
+        lines.append(f"Offer ({order.offer_title}): -{rupees(order.discount)}")
     lines.append(f"Delivery: {rupees(order.delivery_charge) if order.delivery_charge else 'Free'}")
     lines.append(f"Total: {rupees(order.total)} ({order.get_payment_status_display()})")
     return "\n".join(lines)
@@ -271,7 +273,7 @@ def sheet_fields(order):
         "Unit Price": float(items[0].price) if len(items) == 1 else "",
         "Subtotal": float(order.subtotal),
         "Shipping Fee": float(order.delivery_charge),
-        "Discount": 0,
+        "Discount": float(order.discount),
         "Total Amount": float(order.total),
         "Payment Method": order.payment_method,
         "Payment Status": "Paid" if order.payment_status == order.Payment.PAID else "Unpaid",

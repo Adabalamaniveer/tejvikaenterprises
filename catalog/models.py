@@ -129,6 +129,86 @@ class ProductImage(models.Model):
         return self.caption or f"Image for {self.product}"
 
 
+class Offer(models.Model):
+    """An offer shown at the cart and checkout. With a discount, the best offer the cart qualifies for is applied
+    automatically; without one it's just an announcement (e.g. "Free delivery this weekend")."""
+
+    class Kind(models.TextChoices):
+        NONE = "none", "No discount – show the message only"
+        PERCENT = "percent", "% off the order"
+        FLAT = "flat", "₹ off the order"
+
+    title = models.CharField(max_length=80, help_text="Short headline, e.g. “10% off on orders above ₹499”.")
+    description = models.CharField(max_length=200, blank=True, help_text="Optional details shown under the headline.")
+    kind = models.CharField("discount", max_length=10, choices=Kind.choices, default=Kind.PERCENT)
+    value = models.DecimalField("discount amount", max_digits=8, decimal_places=2, null=True, blank=True,
+                                help_text="10 = 10% off (for % off) or ₹10 off (for ₹ off).")
+    max_discount = models.DecimalField("maximum discount (₹)", max_digits=8, decimal_places=2, null=True, blank=True,
+                                       help_text="Optional cap for % off, e.g. 10% off up to ₹100.")
+    min_order = models.DecimalField("minimum order (₹)", max_digits=8, decimal_places=2, default=0,
+                                    help_text="Cart total (before delivery) needed for the offer. 0 = any order.")
+    starts_at = models.DateTimeField("starts", null=True, blank=True, help_text="Leave empty to start now.")
+    ends_at = models.DateTimeField("ends", null=True, blank=True, help_text="Leave empty to run until you switch it off.")
+    is_active = models.BooleanField("show on website", default=True)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "-id"]
+
+    def __str__(self):
+        return self.title
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.kind != self.Kind.NONE and not self.value:
+            raise ValidationError({"value": "Enter the discount amount, or choose “No discount”."})
+        if self.kind == self.Kind.PERCENT and self.value and self.value > 100:
+            raise ValidationError({"value": "A % discount can't be more than 100."})
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "The end must be after the start."})
+
+    @classmethod
+    def live(cls):
+        """Offers switched on whose dates include now."""
+        from django.utils import timezone
+
+        now = timezone.now()
+        return (cls.objects.filter(is_active=True).filter(models.Q(starts_at__isnull=True) | models.Q(starts_at__lte=now))
+                .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now)))
+
+    def discount_for(self, subtotal):
+        """₹ off this subtotal (0 if the cart doesn't qualify or the offer has no discount)."""
+        from decimal import ROUND_HALF_UP, Decimal
+
+        if self.kind == self.Kind.NONE or not self.value or subtotal < self.min_order:
+            return Decimal("0")
+        amount = subtotal * self.value / 100 if self.kind == self.Kind.PERCENT else self.value
+        if self.kind == self.Kind.PERCENT and self.max_discount:
+            amount = min(amount, self.max_discount)
+        return min(amount, subtotal).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def short_for(self, subtotal):
+        """How much more the customer needs to add to get this offer (0 if they already qualify)."""
+        return max(self.min_order - subtotal, 0)
+
+
+def price_order(subtotal, site):
+    """Subtotal → offers, best discount, delivery and total – the same sums for the cart, checkout and the order."""
+    from decimal import Decimal
+
+    offers = list(Offer.live())
+    best, discount = None, Decimal("0")
+    for offer in offers:
+        offer.needed = offer.short_for(subtotal) if offer.kind != Offer.Kind.NONE else 0  # shown as "add ₹… more"
+        amount = offer.discount_for(subtotal)
+        if amount > discount:
+            best, discount = offer, amount
+    delivery = site.delivery_for(subtotal) if subtotal else Decimal("0")
+    return {"offers": offers, "offer": best, "discount": discount, "subtotal": subtotal, "delivery": delivery,
+            "total": subtotal - discount + delivery}
+
+
 class HomeSlide(models.Model):
     """A photo in the scrolling slideshow at the top of the home page."""
     image = models.ImageField(upload_to="home/slides/", help_text="Wide or square photo; it is shown cropped to fill the slideshow.")
@@ -309,6 +389,8 @@ class Order(models.Model):
     notes = models.TextField(blank=True)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_charge = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    offer_title = models.CharField("offer applied", max_length=80, blank=True)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     class Payment(models.TextChoices):
         COD = "cod", "Cash on delivery"

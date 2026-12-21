@@ -341,3 +341,14 @@ body.modal-open { overflow: hidden; }
 .auth-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .85rem; margin: 4px 0; }
 .auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid rgba(0, 0, 0, .12); }
 .google-signin { display: flex; justify-content: center; min-height: 44px; }
+
+/* Offers in the cart / checkout summary. */
+.summary-discount { color: var(--green-dark); font-weight: 600; }
+.offer-saved { margin: 0; color: var(--green-dark); font-weight: 600; font-size: .92rem; }
+.offers { border-top: 1px dashed rgba(0, 0, 0, .15); padding-top: 12px; }
+.offers h4 { margin: 0 0 8px; }
+.offers ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.offer { display: grid; gap: 2px; background: #fff; border: 1px dashed rgba(0, 0, 0, .18); border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
+.offer-applied { border: 1px solid var(--green-dark); background: #f1f8ec; }
+.offer-status { font-size: .85rem; font-weight: 600; color: var(--green-dark); }
+.offer-status.muted { color: var(--muted); font-weight: 500; }

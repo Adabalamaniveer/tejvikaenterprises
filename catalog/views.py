@@ -17,7 +17,7 @@ from .accounts import details_complete, details_url, profile_for
 from .cart import Cart
 from .favourites import Favourites
 from .forms import CheckoutForm, EnquiryForm
-from .models import Category, HomeSlide, Order, PaymentAppTap, PolicyPage, OrderItem, Product, SiteSettings
+from .models import Category, HomeSlide, Order, price_order, PaymentAppTap, PolicyPage, OrderItem, Product, SiteSettings
 from .notifications import notify_new_order, rupees
 
 logger = logging.getLogger(__name__)
@@ -123,10 +123,7 @@ def contact(request):
 def cart_detail(request):
     cart = Cart(request)
     lines = cart.items()
-    subtotal = cart.subtotal(lines)
-    settings_ = SiteSettings.load()
-    delivery = settings_.delivery_for(subtotal) if lines else 0
-    return render(request, "catalog/cart.html", {"lines": lines, "subtotal": subtotal, "delivery": delivery, "total": subtotal + delivery})
+    return render(request, "catalog/cart.html", {"lines": lines, **price_order(cart.subtotal(lines), SiteSettings.load())})
 
 
 def _qty(request):
@@ -171,10 +168,8 @@ def checkout(request):
     if not lines:
         messages.error(request, "Your cart is empty.")
         return redirect("catalog:product_list")
-    subtotal = cart.subtotal(lines)
-    delivery = SiteSettings.load().delivery_for(subtotal)
-
     site = SiteSettings.load()
+    pricing = price_order(cart.subtotal(lines), site)
     profile = profile_for(request.user)
     initial = {"name": request.user.first_name, "email": request.user.email, "phone": profile.phone,
                "address": profile.address, "city": profile.city, "pincode": profile.pincode}
@@ -186,7 +181,8 @@ def checkout(request):
         try:
             with transaction.atomic():
                 order = form.save(commit=False)
-                order.subtotal, order.delivery_charge, order.total = subtotal, delivery, subtotal + delivery
+                order.subtotal, order.delivery_charge, order.total = pricing["subtotal"], pricing["delivery"], pricing["total"]
+                order.discount, order.offer_title = pricing["discount"], pricing["offer"].title if pricing["offer"] else ""
                 order.user = request.user
                 if online:
                     order.payment_method, order.payment_status = "Online (Razorpay)", Order.Payment.PENDING
@@ -215,8 +211,7 @@ def checkout(request):
                 return redirect("catalog:payment")
             return place_order(request, order)
     pay_options = [value for value, _ in form.fields["payment"].choices]
-    return render(request, "catalog/checkout.html", {"form": form, "lines": lines, "subtotal": subtotal, "delivery": delivery,
-                                                     "total": subtotal + delivery, "pay_options": pay_options})
+    return render(request, "catalog/checkout.html", {"form": form, "lines": lines, "pay_options": pay_options, **pricing})
 
 
 def place_order(request, order):

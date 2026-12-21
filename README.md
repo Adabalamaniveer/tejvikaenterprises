@@ -30,6 +30,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 | Customer enquiries | Enquiries – tick **Is handled** once you've replied. |
 | Company phone, email, address, WhatsApp | **Site settings** (in the Catalog section). |
 | Logo, tagline, home page heading & intro | **Site settings** → Branding / Home page. |
+| Offers & discounts | **Offers** → Add offer: headline, % off or ₹ off (or message only), minimum order, optional end date. Shown in the cart and at checkout; the biggest discount the cart qualifies for is applied automatically. |
 | Delivery charge & free-delivery amount | **Site settings** → Delivery. |
 | Order alerts sent | **Sent messages** – every WhatsApp, Telegram, Google Sheet and email alert, with ✅ sent / ❌ failed and the exact error. |
 | Which app customers paid with | **Payment app taps** – every GPay / PhonePe / Paytm / CRED / WhatsApp Pay button tapped on the UPI payment page, per order (also shown at the bottom of each order). |

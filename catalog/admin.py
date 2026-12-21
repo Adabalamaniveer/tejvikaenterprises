@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
-from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Order, OrderItem, PaymentAppTap, PolicyPage, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
+from .models import Benefit, Category, CustomerProfile, Enquiry, HomeSlide, NutritionFact, Offer, Order, OrderItem, PaymentAppTap, PolicyPage, Product, ProductImage, SentMessage, SiteSettings, WhatsAppTemplate
 from . import notifications, payments
 from .notifications import describe_error, rupees, test_alert_channels
 
@@ -108,6 +108,34 @@ class ProductAdmin(admin.ModelAdmin):
     @admin.action(description="Show selected on website")
     def show_on_site(self, request, queryset):
         queryset.update(is_active=True)
+
+
+@admin.register(Offer)
+class OfferAdmin(admin.ModelAdmin):
+    """Offers shown in the cart and at checkout. The best discount the cart qualifies for is applied automatically."""
+
+    list_display = ["title", "discount_text", "min_order", "starts_at", "ends_at", "running", "is_active", "display_order"]
+    list_editable = ["is_active", "display_order"]
+    list_filter = ["is_active", "kind"]
+    search_fields = ["title", "description"]
+    fieldsets = [
+        (None, {"fields": ["title", "description", "is_active", "display_order"]}),
+        ("Discount", {"fields": ["kind", "value", "max_discount", "min_order"],
+                      "description": "If several offers fit the cart, the one giving the biggest discount is applied (offers don't add up)."}),
+        ("When", {"fields": ["starts_at", "ends_at"]}),
+    ]
+
+    @admin.display(description="Discount")
+    def discount_text(self, obj):
+        if obj.kind == Offer.Kind.NONE or not obj.value:
+            return "Message only"
+        if obj.kind == Offer.Kind.PERCENT:
+            return f"{obj.value.normalize():f}% off" + (f" (up to {rupees(obj.max_discount)})" if obj.max_discount else "")
+        return f"{rupees(obj.value)} off"
+
+    @admin.display(description="On website now", boolean=True)
+    def running(self, obj):
+        return Offer.live().filter(pk=obj.pk).exists()
 
 
 @admin.register(HomeSlide)
@@ -244,10 +272,10 @@ class OrderAdmin(admin.ModelAdmin):
     list_editable = ["status"]
     list_filter = ["status", "payment_status", "created_at"]
     search_fields = ["id", "name", "phone", "email", "city", "pincode"]
-    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "delivery_charge", "total", "payment_method",
+    readonly_fields = ["number", "user", "whatsapp_customer", "subtotal", "offer_title", "discount", "delivery_charge", "total", "payment_method",
                        "payment_status", "upi_payment", "razorpay_order_id", "razorpay_payment_id", "created_at", "alerts"]
     fields = ["number", "status", "user", "name", "phone", "whatsapp_customer", "email", "address", "city", "pincode", "notes",
-              "subtotal", "delivery_charge", "total", "payment_method", "payment_status", "upi_payment", "razorpay_order_id",
+              "subtotal", "offer_title", "discount", "delivery_charge", "total", "payment_method", "payment_status", "upi_payment", "razorpay_order_id",
               "razorpay_payment_id", "created_at", "alerts"]
     inlines = [OrderItemInline, PaymentAppTapInline]
     actions = ["mark_paid"]

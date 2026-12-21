@@ -1,0 +1,18 @@
+{% load humanize %}
+{# Live offers (added in Admin → Offers). The one applied is ticked; others say what's needed to unlock them. #}
+{% if offers %}
+<div class="offers">
+  <h4>Offers</h4>
+  <ul>
+    {% for o in offers %}
+    <li class="offer{% if o == offer %} offer-applied{% endif %}">
+      <strong>🏷️ {{ o.title }}</strong>
+      {% if o.description %}<span class="small">{{ o.description }}</span>{% endif %}
+      {% if o == offer %}<span class="offer-status">✅ Applied – you save ₹{{ discount|floatformat:"-2"|intcomma }}</span>
+      {% elif o.needed %}<span class="offer-status muted">Add ₹{{ o.needed|floatformat:"-2"|intcomma }} more to unlock</span>
+      {% elif o.kind != "none" and offer %}<span class="offer-status muted">A bigger offer is already applied</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
