@@ -98,6 +98,9 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
+    # Fail with a clear error in the logs instead of hanging until Render's port scan times out.
+    DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = 10
 
 
 # Password validation

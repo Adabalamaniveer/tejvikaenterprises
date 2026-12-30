@@ -2,6 +2,7 @@
 # Render start step: runs every time the service starts.
 set -o errexit
 mkdir -p "${DATA_DIR:-.}/media"
+echo "Connecting to database host: $(python -c 'import os,urllib.parse as u; print(u.urlparse(os.environ.get("DATABASE_URL","")).hostname or "none (SQLite)")')"
 python manage.py migrate --noinput
 python manage.py seed_products --if-empty
 # Creates the admin login from DJANGO_SUPERUSER_* variables the first time; ignored once it exists.
