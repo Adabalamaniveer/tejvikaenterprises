@@ -102,6 +102,12 @@ if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
     # Fail with a clear error in the logs instead of hanging until Render's port scan times out.
     DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = 10
 
+# The live website's database, read by `manage.py backup_live` (see backup_live.sh) to copy live data to this computer.
+if os.environ.get('LIVE_DATABASE_URL'):
+    DATABASES['live'] = dj_database_url.parse(os.environ['LIVE_DATABASE_URL'])
+    if DATABASES['live']['ENGINE'] == 'django.db.backends.postgresql':
+        DATABASES['live'].setdefault('OPTIONS', {})['connect_timeout'] = 10
+
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators

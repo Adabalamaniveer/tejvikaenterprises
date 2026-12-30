@@ -16,6 +16,18 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first 
 - Website: http://127.0.0.1:8000/
 - Admin: http://127.0.0.1:8000/admin/
 
+## Backing up the live website to this computer
+
+`./backup_live.sh` copies everything from the live database (products, slides, settings, offers, customers, orders)
+into `backups/tejvika-<date>.json` and makes the local `db.sqlite3` match it. Photos stay on Cloudinary.
+
+- One-time setup: put the live `DATABASE_URL` (from Render → Environment) on one line in `~/.tejvika_live_db`
+  and run `chmod 600 ~/.tejvika_live_db`. It lives outside the project, so it is never pushed.
+- `./backup_live.sh --file-only` saves the backup file without touching the local database.
+- The newest 60 backups are kept. They contain customer details – don't share them.
+- Restore the live site from a backup:
+  `DATABASE_URL="<live url>" .venv/bin/python manage.py loaddata backups/tejvika-<date>.json`
+
 ## Managing products (in the admin)
 
 | Task | Where |
